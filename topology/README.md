@@ -1,13 +1,14 @@
 # Topologi Containerlab
 
 Topologi dasar tersedia di `campus.clab.yml`. Terdapat satu router, satu switch
-Linux VLAN-aware, dan empat host. `vlans.yaml` tetap menjadi inventaris VLAN;
-`Dockerfile` menyediakan definisi image lokal yang digunakan semua node.
+Linux VLAN-aware, dan empat host. `vlans.yaml` tetap menjadi inventaris VLAN.
+`Dockerfile` mendefinisikan image router dan switch, sedangkan `Dockerfile.host`
+mendefinisikan image host uji.
 
-Tahap ini hanya menyiapkan jaringan dan routing, tanpa memasang ACL. Seluruh
-akses antar-VLAN pada baseline diharapkan bisa lewat. Kebijakan pada `policies/`
-belum diterapkan. Layanan HTTPS/DNS/MQTT dan verifier Scapy disiapkan pada tahap
-berikutnya.
+Topologi hanya menyiapkan jaringan, routing, dan layanan uji tanpa memasang ACL.
+Seluruh akses antar-VLAN pada baseline diharapkan bisa lewat. Kebijakan pada
+`policies/` belum diterapkan. Layanan HTTPS/DNS/MQTT dijelaskan pada bagian
+[layanan uji dan baseline](#layanan-uji-dan-baseline).
 
 ## Backend router versi 1
 
@@ -94,6 +95,7 @@ gunakan lingkungan Linux/WSL yang sudah dikonfigurasi untuk Containerlab.
 docker info
 containerlab version
 docker build -t campus-acl-router:1.0 -f topology/Dockerfile topology
+docker build -t campus-acl-host:1.0 -f topology/Dockerfile.host topology
 sudo containerlab deploy -t topology/campus.clab.yml
 sudo containerlab inspect -t topology/campus.clab.yml
 ```
@@ -157,7 +159,59 @@ test "$failed" -eq 0
 ```
 
 Ping memeriksa routing ICMP, bukan kebenaran kebijakan TCP/UDP. Kesiapan layanan
-dan enforcement ACL memerlukan pengujian terpisah pada tahap berikutnya.
+diperiksa dengan `baseline.py` pada bagian berikut. Enforcement ACL baru diuji oleh
+verifier.
+
+## Layanan uji dan baseline
+
+Host memakai image `campus-acl-host:1.0` dari `Dockerfile.host` (Debian yang sama
+dengan router, ditambah `python3` dan `openssl`, tanpa nftables). Router dan switch
+tetap memakai `campus-acl-router:1.0`. Folder `lab/` di-bind read-only ke `/opt/lab`
+pada keempat host. Layanan dijalankan oleh `lab/lab_tools.py serve` sebagai proses
+utama container, jadi aktif saat `deploy` dan tidak butuh langkah manual.
+
+| Node | Alamat | Layanan | Dipakai untuk |
+| --- | --- | --- | --- |
+| `servers` | `10.10.40.10` | HTTPS TCP/443 | Staff dan Guest ke Servers |
+| `servers` | `10.10.40.10` | DNS UDP/53 dan TCP/53 (jawaban A) | Guest ke Servers |
+| `servers` | `10.10.40.10` | MQTT TCP/1883 (CONNECT dibalas CONNACK) | IoT ke Servers |
+| `servers` | `10.10.40.10` | Echo UDP/443 | Staff ke Servers UDP/443 (kasus deny) |
+| `staff` | `10.10.10.10` | HTTPS TCP/443 | Servers ke Staff (inisiasi balik, kasus deny) |
+
+Sertifikat HTTPS dibuat sendiri saat container start dan tidak diverifikasi oleh
+probe. Probe memeriksa respons protokol yang benar, bukan sekadar port terbuka:
+HTTP 200 dengan isi layanan lab, jawaban DNS dengan ID cocok, dan CONNACK MQTT.
+
+Probe satu layanan secara manual dari sisi klien:
+
+```bash
+docker exec clab-campus-acl-guest python3 /opt/lab/lab_tools.py probe dns-udp --target 10.10.40.10 --port 53 --source 10.10.20.10
+```
+
+Jenis probe: `https`, `dns-udp`, `dns-tcp`, `mqtt`, `udp-echo`. Exit code `0` berarti
+respons benar, `1` berarti gagal atau timeout.
+
+Pemeriksaan baseline menyeluruh dijalankan dari root repo pada host lab, **sebelum**
+ACL dipasang:
+
+```bash
+python3 topology/baseline.py --output results/baseline.json
+```
+
+Isinya: setiap node berjalan, table `campus_acl` belum ada di router, 16 ping routing
+(empat gateway dan 12 pasangan host), serta 7 probe layanan di `topology/baseline.yaml`.
+Probe mencakup akses yang diizinkan dan akses yang nanti terkena default deny, sehingga
+pada baseline semuanya harus berhasil. Exit code `0` berarti `ready`.
+
+Cara membaca `results/baseline.json` oleh verifier:
+
+- `status: ready` dan `acl_absent: true` berarti `baseline_ready` boleh `true`.
+- Kasus dengan baseline gagal tidak boleh dinilai `deny`, karena timeout bisa berasal
+  dari layanan mati atau routing rusak. Gunakan `id` check yang gagal sebagai alasan.
+- Baseline diambil sebelum ACL. Jika `acl_absent` bernilai `false`, jalankan
+  `python -B -m src.deployer --restore-baseline` lalu ulangi pemeriksaan.
+- Pemeriksaan ACL memakai `nft list tables`, bukan `nft list ruleset`, karena Docker
+  dapat menambahkan aturan sendiri di namespace container.
 
 ## Teardown
 
@@ -178,9 +232,17 @@ link data dan konfigurasi runtime perlu dibuat ulang oleh Containerlab.
 - Build image, startup, dan ping belum dijalankan: pada lingkungan pengembangan
   Windows ini Docker daemon tidak aktif dan Containerlab belum tersedia di Ubuntu
   WSL. Belum ada klaim keberhasilan konektivitas runtime.
+- Layanan uji dan probe diuji lewat loopback (`tests/test_services.py`), termasuk
+  HTTPS dengan sertifikat nyata, tetapi belum dijalankan antar-container.
+- Logika `baseline.py` diuji dengan runner palsu (`tests/test_baseline.py`) dan
+  konfigurasinya dicocokkan dengan inventaris serta topologi. Belum pernah dijalankan
+  pada lab. Pemeriksaan yang masih perlu dilakukan di host Linux: build `Dockerfile.host`,
+  `deploy`, lalu `baseline.py` harus menghasilkan `ready`.
 
 Jalankan pemeriksaan statis dari root repo setelah menginstal `requirements.txt`:
 
 ```bash
 python -B -m unittest discover -s tests -p test_topology.py -v
+python -B -m unittest discover -s tests -p test_baseline.py -v
+python -B -m unittest discover -s tests -p test_services.py -v
 ```

@@ -1,0 +1,20 @@
+# Daftar node, host, dan probe layanan untuk pemeriksaan baseline sebelum ACL dipasang.
+schema_version: 1
+container_prefix: clab-campus-acl-
+router: router
+nodes: [router, switch, staff, guest, iot, servers]
+hosts:
+  staff: {vlan: 10, ip: 10.10.10.10, gateway: 10.10.10.1}
+  guest: {vlan: 20, ip: 10.10.20.10, gateway: 10.10.20.1}
+  iot: {vlan: 30, ip: 10.10.30.10, gateway: 10.10.30.1}
+  servers: {vlan: 40, ip: 10.10.40.10, gateway: 10.10.40.1}
+# Probe mencakup akses yang diizinkan kebijakan dan akses yang nanti terkena default deny.
+# Pada baseline semuanya harus berhasil sehingga blokir ACL bisa dibedakan dari layanan mati.
+probes:
+  - {id: staff-servers-https-tcp-443, source: staff, destination: servers, kind: https, protocol: tcp, port: 443}
+  - {id: guest-servers-dns-udp-53, source: guest, destination: servers, kind: dns-udp, protocol: udp, port: 53}
+  - {id: guest-servers-dns-tcp-53, source: guest, destination: servers, kind: dns-tcp, protocol: tcp, port: 53}
+  - {id: iot-servers-mqtt-tcp-1883, source: iot, destination: servers, kind: mqtt, protocol: tcp, port: 1883}
+  - {id: guest-servers-https-tcp-443, source: guest, destination: servers, kind: https, protocol: tcp, port: 443}
+  - {id: servers-staff-https-tcp-443, source: servers, destination: staff, kind: https, protocol: tcp, port: 443}
+  - {id: staff-servers-udp-echo-udp-443, source: staff, destination: servers, kind: udp-echo, protocol: udp, port: 443}

@@ -56,24 +56,38 @@ topology:
         - ip link set dev eth5 up
 
     staff:
+      image: campus-acl-host:1.0
+      binds:
+        - ./lab:/opt/lab:ro
+      cmd: python3 /opt/lab/lab_tools.py serve --https-port 443
       exec:
         - ip address replace 10.10.10.10/24 dev eth1
         - ip link set dev eth1 up
         - ip route replace default via 10.10.10.1 dev eth1
 
     guest:
+      image: campus-acl-host:1.0
+      binds:
+        - ./lab:/opt/lab:ro
       exec:
         - ip address replace 10.10.20.10/24 dev eth1
         - ip link set dev eth1 up
         - ip route replace default via 10.10.20.1 dev eth1
 
     iot:
+      image: campus-acl-host:1.0
+      binds:
+        - ./lab:/opt/lab:ro
       exec:
         - ip address replace 10.10.30.10/24 dev eth1
         - ip link set dev eth1 up
         - ip route replace default via 10.10.30.1 dev eth1
 
     servers:
+      image: campus-acl-host:1.0
+      binds:
+        - ./lab:/opt/lab:ro
+      cmd: python3 /opt/lab/lab_tools.py serve --https-port 443 --dns-port 53 --mqtt-port 1883 --udp-echo-port 443 --dns-answer 10.10.40.10
       exec:
         - ip address replace 10.10.40.10/24 dev eth1
         - ip link set dev eth1 up
