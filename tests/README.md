@@ -12,6 +12,17 @@ python -B -m unittest discover -s tests -v
 - `test_topology.py`: konsistensi link, VLAN access/trunk, IP/gateway, routing,
   dan ketiadaan pemasangan ACL saat startup.
 
-Belum ada pengujian rendering ACL atau checker karena implementasinya belum
-tersedia. Tes ini tidak menjalankan Containerlab atau membuktikan enforcement
+- `test_checker.py`: penguraian layanan, aturan beririsan dan tidak beririsan,
+  konflik, shadowing penuh vs sebagian, redundansi, layanan multi-protokol, nama
+  layanan berbeda dengan match sama, serta exit code dan laporan CLI.
+
+- `test_services.py`: protokol DNS/MQTT, layanan lab lewat loopback, dan probe
+  yang gagal pada port tertutup atau tanpa balasan. Tes HTTPS dilewati jika
+  `openssl` tidak ada.
+- `test_baseline.py`: logika `topology/baseline.py` dengan runner palsu dan
+  kecocokan `baseline.yaml` dengan inventaris serta topologi.
+- `test_deployer.py`: prasyarat, pemasangan, readback, pemulihan, dan exit code
+  `src/deployer.py` dengan router nft palsu.
+
+Belum ada pengujian rendering ACL karena implementasinya belum tersedia. Tes ini tidak menjalankan Containerlab atau membuktikan enforcement
 jaringan; pengujian end-to-end dilanjutkan melalui `experiments/`.

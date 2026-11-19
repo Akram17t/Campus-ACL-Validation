@@ -10,9 +10,11 @@ jaringan sesuai dengan kebijakan tersebut.
 ## Status
 
 Pembacaan dan validasi kebijakan YAML sudah tersedia di `src/compiler.py`,
-beserta contoh konfigurasi dan topologi dasar. Rendering ACL router, checker
-konflik/shadowing, deployer, dan verifier Scapy belum diimplementasikan.
-Kebijakan belum dapat diterapkan ke jaringan.
+beserta contoh konfigurasi dan topologi dasar. Checker konflik, shadowing, dan
+redundansi tersedia di `src/checker.py`. Layanan uji dan pemeriksaan baseline ada
+di `topology/`, sedangkan deployer ada di `src/deployer.py`. Rendering ACL router
+dan verifier Scapy belum diimplementasikan, sehingga kebijakan belum dapat
+diterapkan end-to-end. Deployer dan baseline belum pernah dijalankan pada lab nyata.
 
 ## Struktur repositori
 
@@ -24,7 +26,11 @@ Kebijakan belum dapat diterapkan ke jaringan.
 ├── topology/               # Topologi Containerlab dan konfigurasi router
 │   ├── README.md
 │   ├── Dockerfile          # Image Linux dengan tool routing dan nftables
+│   ├── Dockerfile.host     # Image host uji dengan python3 dan openssl
 │   ├── campus.clab.yml     # Router, switch VLAN, dan empat host uji
+│   ├── baseline.py         # Pemeriksaan kesiapan lab sebelum ACL dipasang
+│   ├── baseline.yaml       # Daftar host dan probe baseline
+│   ├── lab/lab_tools.py    # Layanan HTTPS, DNS, MQTT, echo UDP, dan probe klien
 │   └── vlans.yaml          # Inventaris VLAN dan subnet kampus
 ├── policies/
 │   └── campus.yaml         # Kebijakan akses dalam YAML
@@ -79,7 +85,35 @@ except ValidationError as error:
 aturan. Validator berhenti pada kesalahan pertama, termasuk file tidak terbaca,
 YAML tidak valid, key duplikat, dan pelanggaran format versi 1. Fungsi ini belum
 menghasilkan ACL atau memeriksa konflik/shadowing. Tes berjalan tanpa Docker dan
-tidak membuktikan konektivitas jaringan. Belum tersedia CLI proyek.
+tidak membuktikan konektivitas jaringan.
+
+## Pemeriksaan konflik dan shadowing
+
+```powershell
+python -B -m src.checker
+```
+
+Perintah di atas memvalidasi `policies/campus.yaml` dan `topology/vlans.yaml`, lalu
+menulis `results/checker.json`. Status `blocked` muncul jika ada konflik tindakan.
+Shadowing dan redundansi hanya berupa warning. Detail aturan analisis dan opsi
+path ada di [arsitektur](docs/architecture.md#checker--resultscheckerjson).
+
+## Baseline dan deployment
+
+Dijalankan pada host Linux dengan lab aktif. Panduan lengkap ada di
+[topologi](topology/README.md) dan [arsitektur](docs/architecture.md).
+
+```bash
+docker build -t campus-acl-router:1.0 -f topology/Dockerfile topology
+docker build -t campus-acl-host:1.0 -f topology/Dockerfile.host topology
+sudo containerlab deploy -t topology/campus.clab.yml
+python3 topology/baseline.py
+python3 -B -m src.deployer
+python3 -B -m src.deployer --restore-baseline
+```
+
+Baris `src.deployer` pertama memasang ACL dan memerlukan `results/compiled-acl.json`
+dari compiler. Baris kedua mengembalikan router ke kondisi tanpa ACL.
 
 ## Contoh kebijakan
 
@@ -95,7 +129,7 @@ Semantik aturan dan batas cakupan dijelaskan di [arsitektur](docs/architecture.m
 ## Tahapan implementasi
 
 1. Pembacaan dan validasi YAML sudah tersedia; berikutnya lengkapi compiler ACL.
-2. Buat checker untuk mendeteksi konflik dan aturan yang tertutupi.
-3. Siapkan topologi Containerlab dan deployer untuk router yang dipilih.
+2. Checker konflik, shadowing, dan redundansi sudah tersedia.
+3. Topologi Containerlab, layanan uji, baseline, dan deployer sudah tersedia.
 4. Buat verifier Scapy dan skenario eksperimen akses yang diizinkan/ditolak.
 5. Simpan hasil pengukuran di `results/` dan dokumentasikan evaluasinya.

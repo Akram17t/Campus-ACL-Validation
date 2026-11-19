@@ -1,0 +1,273 @@
+# Uji deployer dengan router nft palsu, tanpa Docker dan tanpa lab.
+
+import io
+import json
+import re
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+from src import deployer
+from src.checker import check_policy, expand_matches
+from src.compiler import load_inputs
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY = ROOT / "policies/campus.yaml"
+INVENTORY = ROOT / "topology/vlans.yaml"
+TARGET = "clab-campus-acl-router"
+ARTIFACT = """table ip campus_acl {
+  chain forward {
+    type filter hook forward priority 0
+    policy accept
+    ct state invalid drop
+    ct state established ct direction reply accept
+    ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 443 counter accept comment "staff-https"
+    ip saddr 10.10.20.0/24 ip daddr 10.10.40.0/24 udp dport 53 counter accept comment "guest-dns"
+    ip saddr 10.10.20.0/24 ip daddr 10.10.40.0/24 tcp dport 53 counter accept comment "guest-dns"
+    ip saddr 10.10.30.0/24 ip daddr 10.10.40.0/24 tcp dport 1883 counter accept comment "iot-mqtt"
+    counter drop comment "default-deny"
+  }
+}
+"""
+OLD_TABLE = 'table ip campus_acl {\n  chain forward {\n    type filter hook forward priority 0\n    counter accept comment "old"\n  }\n}\n'
+
+
+class FakeRouter:
+    def __init__(self, table=None, running=True, check_fails=False, fail_apply_calls=(), conntrack_fails=False, readback=None, readback_fails=False):
+        self.table = table
+        self.running = running
+        self.check_fails = check_fails
+        self.fail_apply_calls = set(fail_apply_calls)
+        self.conntrack_fails = conntrack_fails
+        self.readback = readback
+        self.readback_fails = readback_fails
+        self.apply_calls = 0
+        self.scripts = []
+        self.commands = []
+
+    def __call__(self, command, stdin=None):
+        self.commands.append(command)
+        if command[:2] == ["docker", "inspect"]:
+            return (0, "true\n", "") if self.running else (1, "", "No such object")
+        args = command[command.index(TARGET) + 1:] if TARGET in command else command
+        if args == ["nft", "list", "table", "ip", "campus_acl"]:
+            return (0, self.table, "") if self.table else (1, "", "Error: No such file or directory")
+        if args == ["nft", "-c", "-f", "-"]:
+            return (1, "", "syntax error") if self.check_fails else (0, "", "")
+        if args == ["nft", "-f", "-"]:
+            self.apply_calls += 1
+            self.scripts.append(stdin)
+            if self.apply_calls in self.fail_apply_calls:
+                return 1, "", "apply error"
+            body = stdin.split("delete table ip campus_acl\n", 1)[-1]
+            self.table = body if body.strip() else None
+            return 0, "", ""
+        if args == ["nft", "-j", "list", "table", "ip", "campus_acl"]:
+            if self.readback_fails or not self.table:
+                return 1, "", "readback error"
+            return 0, json.dumps(self.readback or self.json_for(self.table)), ""
+        if args == ["conntrack", "-F"]:
+            return (1, "", "conntrack error") if self.conntrack_fails else (0, "", "")
+        raise AssertionError(f"perintah tidak dikenal: {command}")
+
+    @staticmethod
+    def json_for(text):
+        items = [{"metainfo": {"version": "1.0"}}, {"table": {"family": "ip", "name": "campus_acl"}}]
+        if "hook forward" in text:
+            items.append({"chain": {"name": "forward", "hook": "forward"}})
+        for index, (verdict, comment) in enumerate(re.findall(r'(accept|drop) comment "([^"]+)"', text)):
+            items.append({"rule": {"handle": index + 5, "comment": comment, "expr": [{"counter": {"packets": index, "bytes": 0}}, {verdict: None}]}})
+        return {"nftables": items}
+
+
+class DeployerTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        policy, _ = load_inputs(POLICY, INVENTORY)
+        self.acl = self.directory / "acl.nft"
+        self.acl.write_text(ARTIFACT, encoding="utf-8")
+        self.compiled = {
+            "schema_version": 1,
+            "status": "ready",
+            "policy_file": str(POLICY),
+            "inventory_file": str(INVENTORY),
+            "rules": expand_matches(policy),
+            "default_action": "deny",
+            "acl_file": str(self.acl),
+            "errors": [],
+        }
+        self.checker = check_policy(policy)
+
+    def deploy(self, router, **options):
+        compiled_path = self.directory / "compiled-acl.json"
+        checker_path = self.directory / "checker.json"
+        compiled_path.write_text(json.dumps(self.compiled), encoding="utf-8")
+        checker_path.write_text(json.dumps(self.checker), encoding="utf-8")
+        return deployer.deploy(compiled_path, checker_path, options.pop("target", TARGET), router, **options)
+
+    def assert_blocked(self, report, code, router):
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["errors"][0]["code"], code)
+        self.assertEqual(report["verification"], "not_run")
+        self.assertEqual(report["rollback_status"], "not_needed")
+        self.assertEqual(router.scripts, [])
+
+    def test_clean_router_gets_acl_applied_and_verified(self):
+        router = FakeRouter()
+        report = self.deploy(router)
+        self.assertEqual(report["status"], "applied")
+        self.assertEqual(report["verification"], "matched")
+        self.assertEqual(report["rollback_status"], "not_needed")
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["target"], TARGET)
+        self.assertEqual(router.table, ARTIFACT)
+        self.assertEqual(router.scripts, [ARTIFACT])
+        self.assertNotIn("password", json.dumps(report).lower())
+
+    def test_existing_table_is_replaced_in_one_transaction(self):
+        router = FakeRouter(table=OLD_TABLE)
+        report = self.deploy(router)
+        self.assertEqual(report["status"], "applied")
+        self.assertTrue(router.scripts[0].startswith("table ip campus_acl\ndelete table ip campus_acl\n"))
+        self.assertEqual(router.table, ARTIFACT)
+        flat = [" ".join(command) for command in router.commands]
+        self.assertTrue(all("flush ruleset" not in item for item in flat))
+
+    def test_blocked_compiler_or_checker_never_touches_router(self):
+        for status in ("blocked", "error"):
+            self.compiled["status"] = status
+            router = FakeRouter()
+            self.assert_blocked(self.deploy(router), "compiler_not_ready", router)
+        self.compiled["status"] = "ready"
+        self.checker["status"] = "blocked"
+        router = FakeRouter()
+        self.assert_blocked(self.deploy(router), "checker_not_pass", router)
+
+    def test_checker_report_for_other_policy_is_rejected(self):
+        self.checker["findings"] = [{"kind": "shadowing"}]
+        router = FakeRouter()
+        self.assert_blocked(self.deploy(router), "checker_mismatch", router)
+
+    def test_compiled_rules_must_match_policy(self):
+        self.compiled["rules"].pop()
+        router = FakeRouter()
+        self.assert_blocked(self.deploy(router), "compiled_mismatch", router)
+
+    def test_missing_or_unreadable_inputs_are_blocked(self):
+        router = FakeRouter()
+        report = deployer.deploy(self.directory / "none.json", self.directory / "none2.json", TARGET, router)
+        self.assertEqual(report["errors"][0]["code"], "read_error")
+        self.compiled["acl_file"] = None
+        self.assert_blocked(self.deploy(router), "acl_file_missing", router)
+        self.compiled["acl_file"] = str(self.directory / "missing.nft")
+        self.assert_blocked(self.deploy(router), "read_error", router)
+        self.compiled["acl_file"] = str(self.acl)
+        self.compiled["policy_file"] = str(self.directory / "missing.yaml")
+        self.assert_blocked(self.deploy(router), "input_invalid", router)
+
+    def test_artifact_touching_other_tables_or_flushing_is_blocked(self):
+        for text in ("flush ruleset\n" + ARTIFACT, ARTIFACT + "table ip nat {\n}\n", "chain x {\n}\n"):
+            with self.subTest(text=text[:20]):
+                self.acl.write_text(text, encoding="utf-8")
+                router = FakeRouter()
+                self.assert_blocked(self.deploy(router), "unsafe_artifact", router)
+
+    def test_missing_or_stopped_target_is_blocked(self):
+        router = FakeRouter()
+        self.assert_blocked(self.deploy(router, target=""), "target_missing", router)
+        router = FakeRouter(running=False)
+        self.assert_blocked(self.deploy(router), "target_unreachable", router)
+
+    def test_nft_check_failure_does_not_apply(self):
+        router = FakeRouter(table=OLD_TABLE, check_fails=True)
+        report = self.deploy(router)
+        self.assertEqual((report["status"], report["errors"][0]["code"], report["rollback_status"]), ("error", "acl_check_failed", "not_needed"))
+        self.assertEqual(router.scripts, [])
+        self.assertEqual(router.table, OLD_TABLE)
+
+    def test_apply_failure_is_error_and_keeps_previous_table(self):
+        router = FakeRouter(table=OLD_TABLE, fail_apply_calls={1})
+        report = self.deploy(router)
+        self.assertEqual((report["status"], report["errors"][0]["code"]), ("error", "acl_apply_failed"))
+        self.assertEqual(router.table, OLD_TABLE)
+
+    def test_readback_mismatch_restores_previous_table(self):
+        wrong = FakeRouter.json_for(ARTIFACT)
+        wrong["nftables"] = [item for item in wrong["nftables"] if item.get("rule", {}).get("comment") != "iot-mqtt"]
+        router = FakeRouter(table=OLD_TABLE, readback=wrong)
+        report = self.deploy(router)
+        self.assertEqual((report["status"], report["verification"], report["rollback_status"]), ("error", "mismatch", "restored"))
+        self.assertEqual(router.table, OLD_TABLE)
+
+    def test_readback_mismatch_on_clean_router_removes_table(self):
+        router = FakeRouter(readback={"nftables": [{"table": {"name": "campus_acl"}}]})
+        report = self.deploy(router)
+        self.assertEqual((report["verification"], report["rollback_status"]), ("mismatch", "restored"))
+        self.assertIsNone(router.table)
+
+    def test_verdict_difference_is_a_mismatch(self):
+        flipped = FakeRouter.json_for(ARTIFACT.replace('accept comment "iot-mqtt"', 'drop comment "iot-mqtt"'))
+        report = self.deploy(FakeRouter(readback=flipped))
+        self.assertEqual(report["verification"], "mismatch")
+
+    def test_readback_failure_is_not_run_and_rolls_back(self):
+        router = FakeRouter(table=OLD_TABLE, readback_fails=True)
+        report = self.deploy(router)
+        self.assertEqual((report["status"], report["verification"], report["rollback_status"]), ("error", "not_run", "restored"))
+
+    def test_failed_rollback_is_reported_as_error(self):
+        router = FakeRouter(table=OLD_TABLE, readback={"nftables": []}, fail_apply_calls={2})
+        report = self.deploy(router)
+        codes = [error["code"] for error in report["errors"]]
+        self.assertEqual((report["status"], report["rollback_status"]), ("error", "failed"))
+        self.assertEqual(codes, ["verification_failed", "rollback_failed"])
+
+    def test_conntrack_flush_is_opt_in_and_failure_is_error(self):
+        router = FakeRouter()
+        self.assertEqual(self.deploy(router)["status"], "applied")
+        self.assertFalse(any("conntrack" in command for command in router.commands))
+        router = FakeRouter()
+        self.assertEqual(self.deploy(router, flush_conntrack=True)["status"], "applied")
+        self.assertTrue(any("conntrack" in command for command in router.commands))
+        report = self.deploy(FakeRouter(conntrack_fails=True), flush_conntrack=True)
+        self.assertEqual((report["status"], report["errors"][0]["code"], report["verification"]), ("error", "conntrack_flush_failed", "matched"))
+
+    def test_restore_baseline_removes_table(self):
+        router = FakeRouter(table=ARTIFACT)
+        report = deployer.restore_baseline(TARGET, router, flush_conntrack=True)
+        self.assertEqual((report["status"], report["verification"], report["rollback_status"]), ("restored", "matched", "restored"))
+        self.assertIsNone(router.table)
+        self.assertEqual(router.scripts, ["table ip campus_acl\ndelete table ip campus_acl\n"])
+
+    def test_restore_baseline_is_idempotent_and_checks_target(self):
+        self.assertEqual(deployer.restore_baseline(TARGET, FakeRouter())["status"], "restored")
+        self.assertEqual(deployer.restore_baseline(TARGET, FakeRouter(running=False))["status"], "blocked")
+        self.assertEqual(deployer.restore_baseline("", FakeRouter())["status"], "blocked")
+
+    def test_restore_baseline_failure_is_error(self):
+        report = deployer.restore_baseline(TARGET, FakeRouter(table=ARTIFACT, fail_apply_calls={1}))
+        self.assertEqual((report["status"], report["rollback_status"]), ("error", "failed"))
+
+    def test_summary_ignores_unrelated_rules_counters_and_handles(self):
+        rules, hook = deployer.summarize_rules(FakeRouter.json_for(ARTIFACT), {"staff-https", "iot-mqtt"})
+        self.assertEqual(rules, [("staff-https", "accept"), ("iot-mqtt", "accept")])
+        self.assertTrue(hook)
+
+    def test_cli_writes_report_and_maps_exit_codes(self):
+        output = self.directory / "out" / "deployment.json"
+        for status, code in (("applied", 0), ("restored", 0), ("blocked", 2), ("error", 1)):
+            report = {"schema_version": 1, "status": status, "target": TARGET, "acl_file": None, "verification": "not_run", "rollback_status": "not_needed", "errors": []}
+            with mock.patch.object(deployer, "deploy", return_value=report), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(deployer.main(["--output", str(output)]), code)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["status"], status)
+        with mock.patch.object(deployer, "restore_baseline", return_value=report) as restore, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            deployer.main(["--restore-baseline", "--output", str(output)])
+        restore.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
