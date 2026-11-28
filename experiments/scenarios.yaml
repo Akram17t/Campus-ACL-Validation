@@ -1,0 +1,93 @@
+schema_version: 1
+cases:
+  - case_id: staff-servers-https-tcp-443
+    source: staff
+    destination: servers
+    source_vlan: 10
+    destination_vlan: 40
+    source_ip: 10.10.10.10
+    destination_ip: 10.10.40.10
+    interface: eth1
+    kind: https
+    protocol: tcp
+    destination_port: 443
+    expected: allow
+    rule_id: staff-https
+  - case_id: guest-servers-dns-udp-53
+    source: guest
+    destination: servers
+    source_vlan: 20
+    destination_vlan: 40
+    source_ip: 10.10.20.10
+    destination_ip: 10.10.40.10
+    interface: eth1
+    kind: dns-udp
+    protocol: udp
+    destination_port: 53
+    expected: allow
+    rule_id: guest-dns
+  - case_id: guest-servers-dns-tcp-53
+    source: guest
+    destination: servers
+    source_vlan: 20
+    destination_vlan: 40
+    source_ip: 10.10.20.10
+    destination_ip: 10.10.40.10
+    interface: eth1
+    kind: dns-tcp
+    protocol: tcp
+    destination_port: 53
+    expected: allow
+    rule_id: guest-dns
+  - case_id: iot-servers-mqtt-tcp-1883
+    source: iot
+    destination: servers
+    source_vlan: 30
+    destination_vlan: 40
+    source_ip: 10.10.30.10
+    destination_ip: 10.10.40.10
+    interface: eth1
+    kind: mqtt
+    protocol: tcp
+    destination_port: 1883
+    expected: allow
+    rule_id: iot-mqtt
+  - case_id: guest-servers-https-tcp-443
+    source: guest
+    destination: servers
+    source_vlan: 20
+    destination_vlan: 40
+    source_ip: 10.10.20.10
+    destination_ip: 10.10.40.10
+    interface: eth1
+    kind: https
+    protocol: tcp
+    destination_port: 443
+    expected: deny
+    rule_id: null
+  - case_id: servers-staff-https-tcp-443
+    source: servers
+    destination: staff
+    source_vlan: 40
+    destination_vlan: 10
+    source_ip: 10.10.40.10
+    destination_ip: 10.10.10.10
+    interface: eth1
+    kind: https
+    protocol: tcp
+    destination_port: 443
+    expected: deny
+    rule_id: null
+  - case_id: staff-servers-udp-echo-udp-443
+    source: staff
+    destination: servers
+    source_vlan: 10
+    destination_vlan: 40
+    source_ip: 10.10.10.10
+    destination_ip: 10.10.40.10
+    interface: eth1
+    kind: udp-echo
+    protocol: udp
+    destination_port: 443
+    expected: deny
+    rule_id: null
