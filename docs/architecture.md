@@ -240,6 +240,28 @@ tercetak tanpa tanda kutip ganda.
 
 ### Checker — `results/checker.json`
 
+API checker adalah `src.checker.check_policy(policy)` untuk kebijakan yang sudah lolos
+`load_inputs`. `src.checker.expand_matches(policy)` menguraikan aturan menjadi match
+per pasangan protokol/port dengan `rule_id`, `position`, VLAN, dan `action`.
+Karena versi 1 tidak memiliki wildcard atau rentang, cakupan aturan dibandingkan
+sebagai himpunan match `(source_vlan, destination_vlan, protocol, destination_port)`.
+
+- `conflict`: aturan beririsan dengan aturan sebelumnya yang tindakannya berbeda.
+  `earlier_rule_ids` berisi semua aturan tersebut.
+- `shadowing`: setiap match aturan sudah punya pemenang first-match sebelumnya.
+  `earlier_rule_ids` berisi pemenang efektif saja, urut sesuai posisi.
+- `redundancy`: aturan ter-shadow dan semua pemenangnya bertindakan sama.
+
+Satu aturan bisa memiliki `conflict` dan `shadowing` sekaligus. Duplikat identik
+menghasilkan `shadowing` dan `redundancy`. Urutan temuan mengikuti urutan aturan.
+
+CLI dari root repo menulis laporan dan memakai exit code `0` (`pass`), `1`
+(`blocked`), atau `2` (input invalid, laporan lama dihapus):
+
+```bash
+python -B -m src.checker --policy policies/campus.yaml --inventory topology/vlans.yaml --output results/checker.json
+```
+
 Laporan memiliki `status` (`pass`/`blocked`) dan `findings` (list). Setiap temuan
 berisi `kind`, `severity`, `rule_id` (aturan yang diperiksa), `earlier_rule_ids`,
 `message`, serta `match_example` dengan `source_vlan`, `destination_vlan`,
@@ -279,6 +301,60 @@ Backend `docker_exec` menjalankan `nft -c -f` untuk memeriksa artefak, lalu
 balik memakai `nft -j list table ip campus_acl` dan membandingkan konfigurasi
 secara semantik, tanpa menyamakan counter/handle dinamis. Perubahan dan
 pemulihan dibatasi pada table milik proyek di router lab.
+
+#### Implementasi `src/deployer.py`
+
+CLI dari root repo (target bawaan `clab-campus-acl-router`):
+
+```bash
+python -B -m src.deployer --compiled results/compiled-acl.json --checker results/checker.json
+python -B -m src.deployer --restore-baseline
+```
+
+Exit code `0` untuk `applied`/`restored`, `2` untuk `blocked`, dan `1` untuk `error`.
+Laporan selalu ditulis ke `results/deployment.json`. Opsi `--flush-conntrack` menjalankan
+`conntrack -F` di router setelah pemasangan atau pemulihan, sesuai aturan membersihkan
+state alur sebelum eksperimen. Kegagalan flush dilaporkan sebagai `error`.
+
+Pengikatan input dan artefak diputuskan sebagai berikut. Deployer membaca
+`policy_file` dan `inventory_file` dari laporan compiler, memvalidasinya ulang, lalu:
+
+1. Menjalankan ulang `check_policy` dan menolak jika hasilnya tidak sama dengan
+   `results/checker.json` (`checker_mismatch`).
+2. Menolak jika `rules` pada laporan compiler tidak sama dengan `expand_matches`
+   dari kebijakan itu pada field `rule_id`, `position`, VLAN, protokol, port, dan
+   `action` (`compiled_mismatch`).
+
+Prasyarat lain yang menghasilkan `blocked` tanpa menyentuh router: compiler bukan
+`ready`, checker bukan `pass`, `acl_file` kosong atau tidak terbaca, target kosong
+atau container tidak berjalan, laporan compiler/checker yang bukan objek JSON
+(`invalid_report`), serta artefak yang memuat perintah `flush`/`delete`, table selain
+`ip campus_acl`, atau tidak mendefinisikan table tersebut (`unsafe_artifact`).
+
+Urutan pemasangan:
+
+1. Simpan teks table `campus_acl` yang ada (jika ada) untuk pemulihan.
+2. Jika table sudah ada, awali skrip dengan `table ip campus_acl` dan
+   `delete table ip campus_acl` agar penggantian satu transaksi, lalu kirim lewat stdin.
+3. `nft -c -f -` untuk memeriksa, kemudian `nft -f -` untuk memasang.
+4. Readback `nft -j list table ip campus_acl`. `matched` jika chain berhook `forward`
+   ada, aturan milik kebijakan terjangkau dari chain tersebut (berada di chain itu
+   atau di target `jump`/`goto`-nya), dan urutannya sama dengan hasil penguraian
+   kebijakan. Setiap aturan dibandingkan pada komentar ID, verdict (`allow` menjadi
+   `accept`, `deny` menjadi `drop`), subnet sumber dan tujuan (dari inventaris),
+   protokol, serta port tujuan. Counter dan handle diabaikan. Aturan pembuka conntrack
+   dan drop penutup tidak dibandingkan isinya.
+5. Jika readback `mismatch` atau `not_run`, table sebelumnya dipulihkan otomatis
+   dan hasilnya dicatat di `rollback_status`. Kegagalan pemulihan menambah error
+   `rollback_failed`.
+
+`--restore-baseline` menghapus table `campus_acl` (baseline lab adalah router tanpa
+ACL), memastikan table sudah tidak ada, dan melaporkan status `restored`. Status
+`restored` hanya muncul dari mode ini dan merupakan tambahan dari kontrak di atas.
+Keberadaan table dibaca dari `nft list tables`, bukan dari teks pesan error, sehingga
+tidak bergantung pada locale. Masukan nft dikirim sebagai bytes agar newline tidak
+berubah menjadi CRLF. Deployer belum diuji pada router lab nyata. Tes memakai router
+palsu dengan artefak dari compiler yang sebenarnya.
 
 ### Verifier — `results/verification.json`
 

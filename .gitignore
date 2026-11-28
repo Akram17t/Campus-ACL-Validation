@@ -26,3 +26,7 @@ Thumbs.db
 
 # Direktori runtime Containerlab
 clab-*/
+
+# File lokal pribadi
+test.sql
+pembagian tugas.md

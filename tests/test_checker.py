@@ -144,13 +144,15 @@ class CheckerTests(unittest.TestCase):
         output = self.directory / "checker.json"
         output.write_text("{}", encoding="utf-8")
         policy = self.directory / "invalid.yaml"
-        policy.write_text("schema_version: 2\n", encoding="utf-8")
+        data = yaml.safe_load((ROOT / "policies/campus.yaml").read_text(encoding="utf-8"))
+        data["schema_version"] = 2
+        policy.write_text(yaml.safe_dump(data), encoding="utf-8")
         stderr = io.StringIO()
         with redirect_stderr(stderr):
             code = main(["--policy", str(policy), "--inventory", str(INVENTORY), "--output", str(output)])
         self.assertEqual(code, 2)
         self.assertFalse(output.exists())
-        self.assertIn("missing_field", stderr.getvalue())
+        self.assertIn("unsupported_version", stderr.getvalue())
 
 
 if __name__ == "__main__":
