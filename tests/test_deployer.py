@@ -11,26 +11,13 @@ from unittest import mock
 
 from src import deployer
 from src.checker import check_policy, expand_matches
-from src.compiler import load_inputs
+from src.compiler import compile_policy, load_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "policies/campus.yaml"
 INVENTORY = ROOT / "topology/vlans.yaml"
 TARGET = "clab-campus-acl-router"
-ARTIFACT = """table ip campus_acl {
-  chain forward {
-    type filter hook forward priority 0
-    policy accept
-    ct state invalid drop
-    ct state established ct direction reply accept
-    ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 443 counter accept comment "staff-https"
-    ip saddr 10.10.20.0/24 ip daddr 10.10.40.0/24 udp dport 53 counter accept comment "guest-dns"
-    ip saddr 10.10.20.0/24 ip daddr 10.10.40.0/24 tcp dport 53 counter accept comment "guest-dns"
-    ip saddr 10.10.30.0/24 ip daddr 10.10.40.0/24 tcp dport 1883 counter accept comment "iot-mqtt"
-    counter drop comment "default-deny"
-  }
-}
-"""
+_report, _checker, ARTIFACT = compile_policy(POLICY, INVENTORY, "results/acl.nft")
 OLD_TABLE = 'table ip campus_acl {\n  chain forward {\n    type filter hook forward priority 0\n    counter accept comment "old"\n  }\n}\n'
 
 
@@ -52,6 +39,8 @@ class FakeRouter:
         if command[:2] == ["docker", "inspect"]:
             return (0, "true\n", "") if self.running else (1, "", "No such object")
         args = command[command.index(TARGET) + 1:] if TARGET in command else command
+        if args == ["nft", "list", "tables"]:
+            return 0, ("table ip nat\ntable ip campus_acl\n" if self.table else "table ip nat\n"), ""
         if args == ["nft", "list", "table", "ip", "campus_acl"]:
             return (0, self.table, "") if self.table else (1, "", "Error: No such file or directory")
         if args == ["nft", "-c", "-f", "-"]:
@@ -75,10 +64,30 @@ class FakeRouter:
     @staticmethod
     def json_for(text):
         items = [{"metainfo": {"version": "1.0"}}, {"table": {"family": "ip", "name": "campus_acl"}}]
-        if "hook forward" in text:
-            items.append({"chain": {"name": "forward", "hook": "forward"}})
-        for index, (verdict, comment) in enumerate(re.findall(r'(accept|drop) comment "([^"]+)"', text)):
-            items.append({"rule": {"handle": index + 5, "comment": comment, "expr": [{"counter": {"packets": index, "bytes": 0}}, {verdict: None}]}})
+        pattern = r'(?:ip saddr (\S+) ip daddr (\S+) (tcp|udp) dport (\d+) )?counter (accept|drop) comment "([^"]+)"$'
+        chain = None
+        for index, line in enumerate(text.splitlines()):
+            line = line.strip()
+            named = re.match(r"chain (\S+) \{", line)
+            jump = re.search(r"jump (\S+)$", line)
+            found = re.search(pattern, line)
+            if named:
+                chain = named[1]
+                items.append({"chain": {"name": chain}})
+            elif line.startswith("type filter hook forward"):
+                items[-1]["chain"]["hook"] = "forward"
+            elif jump:
+                items.append({"rule": {"chain": chain, "expr": [{"jump": {"target": jump[1]}}]}})
+            elif found:
+                saddr, daddr, protocol, port, verdict, comment = found.groups()
+                exprs = []
+                if saddr:
+                    for field, value in (("saddr", saddr), ("daddr", daddr)):
+                        addr, length = value.split("/")
+                        exprs.append({"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": field}}, "right": {"prefix": {"addr": addr, "len": int(length)}}}})
+                    exprs.append({"match": {"op": "==", "left": {"payload": {"protocol": protocol, "field": "dport"}}, "right": int(port)}})
+                exprs += [{"counter": {"packets": index, "bytes": 0}}, {verdict: None}]
+                items.append({"rule": {"chain": chain, "handle": index + 5, "comment": comment, "expr": exprs}})
         return {"nftables": items}
 
 
@@ -87,20 +96,11 @@ class DeployerTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        policy, _ = load_inputs(POLICY, INVENTORY)
         self.acl = self.directory / "acl.nft"
         self.acl.write_text(ARTIFACT, encoding="utf-8")
-        self.compiled = {
-            "schema_version": 1,
-            "status": "ready",
-            "policy_file": str(POLICY),
-            "inventory_file": str(INVENTORY),
-            "rules": expand_matches(policy),
-            "default_action": "deny",
-            "acl_file": str(self.acl),
-            "errors": [],
-        }
-        self.checker = check_policy(policy)
+        self.compiled = json.loads(json.dumps(_report))
+        self.compiled["acl_file"] = str(self.acl)
+        self.checker = check_policy(load_inputs(POLICY, INVENTORY)[0])
 
     def deploy(self, router, **options):
         compiled_path = self.directory / "compiled-acl.json"
@@ -253,9 +253,48 @@ class DeployerTests(unittest.TestCase):
         self.assertEqual((report["status"], report["rollback_status"]), ("error", "failed"))
 
     def test_summary_ignores_unrelated_rules_counters_and_handles(self):
-        rules, hook = deployer.summarize_rules(FakeRouter.json_for(ARTIFACT), {"staff-https", "iot-mqtt"})
-        self.assertEqual(rules, [("staff-https", "accept"), ("iot-mqtt", "accept")])
-        self.assertTrue(hook)
+        rules, has_forward, reachable = deployer.summarize_rules(FakeRouter.json_for(ARTIFACT), {"staff-https", "iot-mqtt"})
+        self.assertEqual([(r["rule_id"], r["verdict"], r["source_subnet"], r["destination_subnet"], r["protocol"], r["destination_port"]) for r in rules], [
+            ("staff-https", "accept", "10.10.10.0/24", "10.10.40.0/24", "tcp", 443),
+            ("iot-mqtt", "accept", "10.10.30.0/24", "10.10.40.0/24", "tcp", 1883),
+        ])
+        self.assertTrue(has_forward and reachable)
+
+    def test_rules_not_reachable_from_forward_chain_are_a_mismatch(self):
+        router = FakeRouter(readback=FakeRouter.json_for(ARTIFACT.replace("jump inter_vlan", "accept")))
+        self.assertEqual(self.deploy(router)["verification"], "mismatch")
+
+    def test_manual_style_rules_without_subnets_are_verified_on_available_fields(self):
+        rules = [{"rule_id": "staff-https", "action": "allow", "protocol": "tcp", "destination_port": 443}]
+        router = FakeRouter(table=ARTIFACT)
+        self.assertEqual(deployer.verify_installed(router, TARGET, {"rules": rules}), ("matched", ""))
+        rules[0]["destination_port"] = 444
+        self.assertEqual(deployer.verify_installed(router, TARGET, {"rules": rules})[0], "mismatch")
+
+    def test_match_content_difference_is_a_mismatch(self):
+        for old, new in (("tcp dport 1883", "tcp dport 1884"), ("ip saddr 10.10.30.0/24", "ip saddr 10.10.20.0/24"), ("ip daddr 10.10.40.0/24 tcp dport 1883", "ip daddr 10.10.30.0/24 tcp dport 1883")):
+            with self.subTest(change=new):
+                router = FakeRouter(table=OLD_TABLE, readback=FakeRouter.json_for(ARTIFACT.replace(old, new)))
+                report = self.deploy(router)
+                self.assertEqual((report["verification"], report["rollback_status"]), ("mismatch", "restored"))
+                self.assertEqual(router.table, OLD_TABLE)
+
+    def test_non_object_report_is_blocked(self):
+        router = FakeRouter()
+        (self.directory / "compiled-acl.json").write_text("[]", encoding="utf-8")
+        (self.directory / "checker.json").write_text(json.dumps(self.checker), encoding="utf-8")
+        report = deployer.deploy(self.directory / "compiled-acl.json", self.directory / "checker.json", TARGET, router)
+        self.assertEqual((report["status"], report["errors"][0]["code"]), ("blocked", "invalid_report"))
+
+    def test_missing_table_is_detected_from_table_list_not_error_text(self):
+        self.assertIsNone(deployer.read_table(FakeRouter(), TARGET))
+        self.assertEqual(deployer.read_table(FakeRouter(table=OLD_TABLE), TARGET), OLD_TABLE)
+
+    def test_runner_sends_stdin_as_bytes_without_crlf(self):
+        done = mock.Mock(returncode=0, stdout=b"ok", stderr=b"")
+        with mock.patch.object(deployer.subprocess, "run", return_value=done) as run:
+            self.assertEqual(deployer.docker_runner(["docker", "exec"], "a\nb\n"), (0, "ok", ""))
+        self.assertEqual(run.call_args.kwargs["input"], b"a\nb\n")
 
     def test_cli_writes_report_and_maps_exit_codes(self):
         output = self.directory / "out" / "deployment.json"

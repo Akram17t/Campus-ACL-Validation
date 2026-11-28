@@ -220,11 +220,15 @@ def probe_https(target, port, source=None, timeout=3.0):
     with _connect(target, port, source, timeout) as raw:
         with context.wrap_socket(raw, server_hostname="campus-lab") as tls:
             tls.sendall(b"GET / HTTP/1.0\r\nHost: campus-lab\r\n\r\n")
-            while len(data) < 8192:
-                chunk = tls.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
+            try:
+                while len(data) < 8192:
+                    chunk = tls.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+            except ssl.SSLEOFError:
+                # Server menutup tanpa close_notify; respons yang sudah diterima tetap dinilai.
+                pass
     status = data.split(b"\r\n", 1)[0]
     if not status.startswith(b"HTTP/1.") or b" 200" not in status:
         raise ProbeError(f"status HTTP tidak sesuai: {status!r}")

@@ -29,11 +29,13 @@ class DeployError(Exception):
 
 
 def docker_runner(command, stdin=None):
+    # stdin dikirim sebagai bytes agar newline tidak diubah menjadi CRLF di Windows.
+    data = None if stdin is None else stdin.encode("utf-8")
     try:
-        done = subprocess.run(command, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        done = subprocess.run(command, input=data, capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         return 127, "", str(error)
-    return done.returncode, done.stdout, done.stderr
+    return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
 
 def _exec(runner, target, args, stdin=None):
@@ -43,9 +45,12 @@ def _exec(runner, target, args, stdin=None):
 
 def _read_json(path, label):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError) as error:
         raise DeployError("read_error", str(path), f"{label} tidak bisa dibaca: {error}", "blocked") from error
+    if not isinstance(data, dict):
+        raise _blocked("invalid_report", str(path), f"{label} harus berupa objek JSON.")
+    return data
 
 
 def _blocked(code, location, message):
@@ -54,8 +59,8 @@ def _blocked(code, location, message):
 
 def _check_artifact_scope(text, location):
     # Artefak tidak boleh menyentuh table lain atau membersihkan seluruh ruleset.
-    if re.search(r"^\s*flush\s+ruleset", text, re.MULTILINE):
-        raise _blocked("unsafe_artifact", location, "Artefak memuat flush ruleset.")
+    if re.search(r"^\s*(flush|delete|destroy)\s", text, re.MULTILINE):
+        raise _blocked("unsafe_artifact", location, "Artefak memuat perintah flush/delete; penggantian table dilakukan oleh deployer.")
     for family, name in re.findall(r"^\s*table\s+(\S+)\s+(\S+)", text, re.MULTILINE):
         if f"{family} {name}" != TABLE:
             raise _blocked("unsafe_artifact", location, f"Artefak menyentuh table {family} {name}, bukan {TABLE}.")
@@ -88,27 +93,40 @@ def check_preconditions(compiled_path, checker_path, target, runner):
         raise _blocked("read_error", str(acl_file), f"Artefak ACL tidak bisa dibaca: {error}") from error
     _check_artifact_scope(artifact, str(acl_file))
     try:
-        policy, _ = load_inputs(compiled["policy_file"], compiled["inventory_file"])
+        policy, inventory = load_inputs(compiled["policy_file"], compiled["inventory_file"])
     except (KeyError, ValidationError) as error:
         raise _blocked("input_invalid", str(compiled_path), f"Input kebijakan pada laporan compiler tidak valid: {error}") from error
     if check_policy(policy) != checker:
         raise _blocked("checker_mismatch", str(checker_path), "Laporan checker bukan hasil dari kebijakan yang dikompilasi.")
-    expected = [{key: match[key] for key in RULE_FIELDS} for match in expand_matches(policy)]
+    matches = expand_matches(policy)
+    expected = [{key: match[key] for key in RULE_FIELDS} for match in matches]
     actual = [{key: rule.get(key) for key in RULE_FIELDS} for rule in compiled.get("rules", [])]
     if expected != actual:
         raise _blocked("compiled_mismatch", str(compiled_path), "Aturan pada laporan compiler tidak sama dengan kebijakan.")
     _require_running(runner, target)
-    return compiled, artifact
+    subnets = {vlan["id"]: vlan["subnet"] for vlan in inventory["vlans"]}
+    wanted = {"rules": [
+        {
+            "rule_id": m["rule_id"], "action": m["action"],
+            "source_subnet": subnets[m["source_vlan"]], "destination_subnet": subnets[m["destination_vlan"]],
+            "protocol": m["protocol"], "destination_port": m["destination_port"],
+        }
+        for m in matches
+    ]}
+    return compiled, artifact, wanted
 
 
 def read_table(runner, target):
     # Kembalikan teks table saat ini, atau None jika table belum ada.
-    code, output, error = _exec(runner, target, ["nft", "list", "table", "ip", "campus_acl"])
-    if code == 0:
-        return output
-    if "No such file or directory" in error:
+    code, output, error = _exec(runner, target, ["nft", "list", "tables"])
+    if code != 0:
+        raise DeployError("table_read_failed", target, f"Gagal membaca daftar table: {error.strip()}")
+    if f"table {TABLE}" not in (line.strip() for line in output.splitlines()):
         return None
-    raise DeployError("table_read_failed", target, f"Gagal membaca table campus_acl: {error.strip()}")
+    code, output, error = _exec(runner, target, ["nft", "list", "table", "ip", "campus_acl"])
+    if code != 0:
+        raise DeployError("table_read_failed", target, f"Gagal membaca table campus_acl: {error.strip()}")
+    return output
 
 
 def _replace_script(body, existing):
@@ -122,19 +140,55 @@ def restore(runner, target, previous):
     return "restored" if code == 0 else "failed"
 
 
+def _rule_fields(exprs):
+    # Ambil alamat, protokol, dan port tujuan dari ekspresi match satu aturan nft -j.
+    found = {}
+    for expr in exprs:
+        match = expr.get("match")
+        payload = match.get("left", {}).get("payload") if match and match.get("op") == "==" else None
+        if not payload:
+            continue
+        right = match.get("right")
+        if isinstance(right, dict) and "prefix" in right:
+            right = f"{right['prefix']['addr']}/{right['prefix']['len']}"
+        found[(payload.get("protocol"), payload.get("field"))] = right
+    protocol = next((name for name in ("tcp", "udp") if (name, "dport") in found), None)
+    return found.get(("ip", "saddr")), found.get(("ip", "daddr")), protocol, found.get((protocol, "dport"))
+
+
 def summarize_rules(table_json, rule_ids):
-    # Ambil urutan (komentar, verdict) aturan milik kebijakan dari keluaran nft -j.
-    rules, forward_hook = [], False
+    # Kembalikan aturan milik kebijakan (berurutan), ada tidaknya chain forward, dan keterjangkauannya.
+    rules, base_chains, jumps, rule_chains = [], set(), {}, set()
     for item in table_json.get("nftables", []):
         if item.get("chain", {}).get("hook") == "forward":
-            forward_hook = True
+            base_chains.add(item["chain"]["name"])
         rule = item.get("rule")
-        if not rule or rule.get("comment") not in rule_ids:
+        if not rule:
             continue
         exprs = rule.get("expr", [])
+        for expr in exprs:
+            target = (expr.get("jump") or expr.get("goto") or {}).get("target")
+            if target:
+                jumps.setdefault(rule.get("chain"), set()).add(target)
+        if rule.get("comment") not in rule_ids:
+            continue
         verdict = "accept" if any("accept" in expr for expr in exprs) else "drop" if any("drop" in expr for expr in exprs) else None
-        rules.append((rule["comment"], verdict))
-    return rules, forward_hook
+        saddr, daddr, protocol, port = _rule_fields(exprs)
+        rule_chains.add(rule.get("chain"))
+        rules.append({
+            "rule_id": rule["comment"], "verdict": verdict, "source_subnet": saddr,
+            "destination_subnet": daddr, "protocol": protocol, "destination_port": port,
+        })
+    reachable = all(chain in base_chains or any(chain in jumps.get(base, ()) for base in base_chains) for chain in rule_chains)
+    return rules, bool(base_chains), reachable
+
+
+def _same_rule(expected, actual):
+    verdict = "accept" if expected["action"] == "allow" else "drop"
+    if (expected["rule_id"], verdict) != (actual["rule_id"], actual["verdict"]):
+        return False
+    # Field opsional hanya dibandingkan jika ada pada aturan yang diharapkan.
+    return all(actual[key] == expected[key] for key in ("source_subnet", "destination_subnet", "protocol", "destination_port") if key in expected)
 
 
 def verify_installed(runner, target, compiled):
@@ -145,12 +199,14 @@ def verify_installed(runner, target, compiled):
         installed = json.loads(output)
     except ValueError:
         return "not_run", "Keluaran nft -j bukan JSON."
-    expected = [(rule["rule_id"], "accept" if rule["action"] == "allow" else "drop") for rule in compiled["rules"]]
-    actual, forward_hook = summarize_rules(installed, {rule_id for rule_id, _ in expected})
-    if not forward_hook:
+    expected = compiled["rules"]
+    actual, has_forward, reachable = summarize_rules(installed, {rule["rule_id"] for rule in expected})
+    if not has_forward:
         return "mismatch", "Table terpasang tidak memiliki chain dengan hook forward."
-    if actual != expected:
-        return "mismatch", f"Urutan aturan terpasang {actual} berbeda dari yang diharapkan {expected}."
+    if not reachable:
+        return "mismatch", "Aturan kebijakan tidak terjangkau dari chain forward."
+    if len(actual) != len(expected) or not all(_same_rule(want, got) for want, got in zip(expected, actual)):
+        return "mismatch", f"Aturan terpasang {actual} berbeda dari yang diharapkan {expected}."
     return "matched", ""
 
 
@@ -169,7 +225,7 @@ def _report(status, target, acl_file, verification, rollback, errors):
 def deploy(compiled_path, checker_path, target, runner=docker_runner, flush_conntrack=False):
     acl_file = None
     try:
-        compiled, artifact = check_preconditions(compiled_path, checker_path, target, runner)
+        compiled, artifact, expected = check_preconditions(compiled_path, checker_path, target, runner)
         acl_file = compiled["acl_file"]
         previous = read_table(runner, target)
     except DeployError as error:
@@ -186,7 +242,7 @@ def deploy(compiled_path, checker_path, target, runner=docker_runner, flush_conn
         error = DeployError("acl_apply_failed", acl_file, f"nft -f gagal: {stderr.strip()}")
         return _report("error", target, acl_file, "not_run", "not_needed", [error])
 
-    verification, reason = verify_installed(runner, target, compiled)
+    verification, reason = verify_installed(runner, target, expected)
     if verification != "matched":
         rollback = restore(runner, target, previous)
         errors = [DeployError("verification_failed", target, reason)]

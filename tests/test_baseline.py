@@ -95,6 +95,16 @@ class BaselineTests(unittest.TestCase):
             flag = {"https": "--https-port", "dns-udp": "--dns-port", "dns-tcp": "--dns-port", "mqtt": "--mqtt-port", "udp-echo": "--udp-echo-port"}[probe["kind"]]
             self.assertIn(f"{flag} {probe['port']}", command, probe["id"])
 
+    def test_every_policy_match_has_a_baseline_probe(self):
+        from src.compiler import load_inputs
+        policy, inventory = load_inputs(ROOT / "policies/campus.yaml", ROOT / "topology/vlans.yaml")
+        names = {vlan["id"]: vlan["name"].lower() for vlan in inventory["vlans"]}
+        probed = {(p["source"], p["destination"], p["protocol"], p["port"]) for p in self.config["probes"]}
+        for rule in policy["rules"]:
+            for term in policy["services"][rule["service"]]:
+                key = (names[rule["source_vlan"]], names[rule["destination_vlan"]], term["protocol"], term["destination_port"])
+                self.assertIn(key, probed, rule["id"])
+
     def test_host_nodes_use_host_image_and_mount_lab_tools(self):
         topology = yaml.safe_load((ROOT / "topology/campus.clab.yml").read_text(encoding="utf-8"))["topology"]
         for name in self.config["hosts"]:
