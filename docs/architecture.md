@@ -1,8 +1,7 @@
 # Spesifikasi kebijakan dan alur validasi ACL
 
-Dokumen ini adalah acuan implementasi versi 1. Pembacaan dan validasi YAML sudah
-tersedia; rendering ACL, checker, deployer, dan verifier belum diimplementasikan.
-Format laporan keluaran di bawah adalah kontrak berikutnya, bukan hasil uji jaringan.
+Dokumen ini menetapkan semantik kebijakan serta format input dan keluaran
+modul versi 1. Pengukuran jaringan dicatat dalam laporan eksperimen.
 
 ## Status backend router
 
@@ -18,12 +17,9 @@ build image, dan sumber resmi dicatat di [rencana topologi](../topology/README.m
 | `return_traffic_mode` | `conntrack_reply` |
 | ACL native | File nftables `results/acl.nft`, table IPv4 `campus_acl` |
 
-Definisi image dan topologi dasar tersedia pada `topology/`, tanpa pemasangan ACL.
-Keduanya sudah diperiksa secara statis, tetapi belum dibangun/dijalankan pada lab;
-rendering dan penerapan ACL belum tersedia. Deployment berstatus `blocked` sampai image,
-topologi, akses target, dan dukungan kernel untuk VLAN/nftables/conntrack lolos
-pemeriksaan kesiapan.
-Jangan mengganti backend atau memperlonggar kebijakan otomatis jika prasyarat gagal.
+File topologi menyiapkan routing dan layanan untuk baseline. Deployer memeriksa
+akses router dan sintaks pada backend lab sebelum memasang ACL. Validasi paket
+dilakukan oleh verifier setelah alur deployment berhasil.
 
 ## Alur data
 
@@ -48,7 +44,7 @@ Inventaris VLAN + kebijakan YAML
 
 ## Tanggung jawab modul
 
-| Modul | Masukan | Keluaran yang direncanakan |
+| Modul | Masukan | Keluaran |
 | --- | --- | --- |
 | `src/compiler.py` | Inventaris VLAN dan kebijakan YAML | Match terurai, lalu ACL native setelah checker lolos dan backend siap |
 | `src/checker.py` | Aturan kebijakan yang terurut | Temuan konflik, redundansi, dan shadowing beserta ID aturan |
@@ -58,6 +54,17 @@ Inventaris VLAN + kebijakan YAML
 Compiler dan checker bekerja tanpa koneksi router. Compiler memvalidasi input
 sebelum checker menganalisis match terurai. Keduanya harus lolos sebelum rendering
 ACL native dan deployment. Kompilasi tidak sekaligus memasang aturan.
+
+Jalankan compiler dari root repositori.
+
+```bash
+python -B -m src.compiler
+```
+
+Gunakan `--policy` dan `--inventory` untuk memilih input. Opsi `--output`,
+`--acl-output`, dan `--checker-output` menentukan path JSON compiler, konfigurasi
+nftables, dan JSON checker. Exit code `0` menandakan hasil siap, `1` kegagalan,
+dan `2` kebijakan terblokir atau argumen CLI invalid.
 
 API tahap pembacaan adalah `src.compiler.load_inputs(policy_path, inventory_path)`.
 Fungsi membaca serta memvalidasi inventaris lebih dulu, lalu kebijakan, dan
@@ -184,10 +191,9 @@ menghasilkan `pass` dengan `findings: []`.
 
 ## Kontrak keluaran modul
 
-Laporan terstruktur menggunakan JSON UTF-8 dengan `schema_version: 1`. Path di
-bawah adalah lokasi keluaran yang direncanakan dalam `results/`, bukan file yang
-sudah tersedia. Field yang dijelaskan wajib ada; list tanpa isi menggunakan `[]`.
-`null` berarti nilai belum tersedia, bukan string kosong.
+Laporan terstruktur menggunakan JSON UTF-8 dengan `schema_version: 1`.
+Path di bawah adalah lokasi keluaran bawaan dalam `results/`. List tanpa isi
+menggunakan `[]`, sedangkan `null` berarti nilai belum tersedia.
 
 ### Compiler — `results/compiled-acl.json`
 
@@ -198,6 +204,7 @@ sudah tersedia. Field yang dijelaskan wajib ada; list tanpa isi menggunakan `[]`
 | `backend` | Mapping string `image` (referensi beserta tag/digest), `access_method`, dan `return_traffic_mode` sesuai kesepakatan; `null` jika belum disepakati |
 | `rules` | List match terurai dengan `rule_id`, `position` (urutan induk mulai 1), `source_vlan`, `destination_vlan`, `source_subnet`, `destination_subnet`, `protocol`, `destination_port`, `action` |
 | `default_action` | `deny` |
+| `default_drop_comment` | Label counter drop bawaan untuk report `ready`, atau `null` |
 | `acl_file` | Path file konfigurasi native router; hanya terisi pada status `ready` |
 | `errors` | List objek `code`, `location`, dan `message`; memuat alasan status selain `ready` |
 
@@ -215,17 +222,21 @@ Contoh kebijakan menghasilkan empat match: Staff HTTPS TCP/443, Guest DNS UDP/53
 Guest DNS TCP/53, dan IoT MQTT TCP/1883. Default deny dilaporkan terpisah dari list
 tersebut dan dirender sebagai perilaku penutup ACL native.
 
-Jika input invalid, `rules` kosong. Jika hanya backend belum tersedia, aturan
-terurai boleh terisi untuk ditinjau, tetapi `status: blocked` dan `acl_file: null`.
-File native tidak dibuat pada status selain `ready`; kegagalan tidak boleh
-meninggalkan artefak lama yang terlihat sebagai hasil baru siap deployment.
+Jika input invalid, `rules` kosong. Konflik checker menghasilkan `status: blocked`
+dan `acl_file: null`, dengan hasil analisis di laporan checker. Kegagalan validasi
+input menghapus laporan checker lama untuk path yang dipilih. Compiler
+mempublikasikan laporan siap setelah artefak ACL baru ditulis dan menghapus
+artefak lama jika kompilasi diblokir atau gagal.
 
 Compiler merender `allow` menjadi `accept`, `deny` menjadi `drop`, dan default
 deny menjadi drop penutup dengan counter. Setiap aturan memakai komentar ID
 aturan induk dan counter untuk pelacakan. Table `ip campus_acl` hanya menangani
-trafik TCP/UDP forward antara VLAN terdaftar yang berbeda; penanganan trafik di
-luar cakupan dan interface manajemen tidak diubah. Jangan memakai default drop global
-yang memutus seluruh trafik host/router.
+trafik TCP/UDP forward antara VLAN terdaftar yang berbeda. Chain forward
+menggunakan kebijakan accept dan mengarahkan trafik dalam cakupan ke chain ACL.
+Komentar drop bawaan adalah `default-deny` atau label bersufiks ketika ID aturan
+menggunakan label tersebut. ID aturan yang dirender harus dapat ditulis secara
+literal sebagai komentar nftables, maksimal 128 byte UTF-8 dalam karakter
+tercetak tanpa tanda kutip ganda.
 
 ### Checker — `results/checker.json`
 
@@ -266,9 +277,8 @@ pemulihan baseline, bukan deployment sukses.
 Backend `docker_exec` menjalankan `nft -c -f` untuk memeriksa artefak, lalu
 `nft -f` untuk transaksi pemasangan di dalam container router target. Pemeriksaan
 balik memakai `nft -j list table ip campus_acl` dan membandingkan konfigurasi
-secara semantik, tanpa menyamakan counter/handle dinamis. Ganti hanya table milik
-proyek dan siapkan pemulihannya; jangan melakukan flush ruleset host Docker.
-Perintah pada paragraf ini adalah kontrak implementasi, belum CLI proyek.
+secara semantik, tanpa menyamakan counter/handle dinamis. Perubahan dan
+pemulihan dibatasi pada table milik proyek di router lab.
 
 ### Verifier — `results/verification.json`
 
