@@ -19,10 +19,12 @@ python -B -m unittest discover -s tests -v
 - `test_services.py`: protokol DNS/MQTT, layanan lab lewat loopback, dan probe
   yang gagal pada port tertutup atau tanpa balasan. Tes HTTPS dilewati jika
   `openssl` tidak ada.
-- `test_baseline.py`: logika `topology/baseline.py` dengan runner palsu dan
-  kecocokan `baseline.yaml` dengan inventaris serta topologi.
+- `test_baseline.py`: logika `topology/baseline.py` dengan runner palsu,
+  kecocokan `baseline.yaml` dengan inventaris serta topologi, dan kecocokan probe
+  dengan seluruh match pada kebijakan.
 - `test_deployer.py`: prasyarat, pemasangan, readback, pemulihan, dan exit code
-  `src/deployer.py` dengan router nft palsu.
+  `src/deployer.py` dengan router nft palsu, termasuk pembandingan isi match hasil
+  readback. Artefak nft pada tes dihasilkan oleh `compile_policy` di `src/compiler.py`.
 
 Belum ada pengujian rendering ACL karena implementasinya belum tersedia. Tes ini tidak menjalankan Containerlab atau membuktikan enforcement
 jaringan; pengujian end-to-end dilanjutkan melalui `experiments/`.
