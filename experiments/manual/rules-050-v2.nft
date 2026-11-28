@@ -1,0 +1,67 @@
+# Referensi nftables untuk perbandingan manual Topik 21.
+table ip campus_acl {
+    chain forward {
+        type filter hook forward priority 0; policy accept;
+        ip saddr 10.10.10.0/24 ip daddr { 10.10.20.0/24, 10.10.30.0/24, 10.10.40.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+        ip saddr 10.10.20.0/24 ip daddr { 10.10.10.0/24, 10.10.30.0/24, 10.10.40.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+        ip saddr 10.10.30.0/24 ip daddr { 10.10.10.0/24, 10.10.20.0/24, 10.10.40.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+        ip saddr 10.10.40.0/24 ip daddr { 10.10.10.0/24, 10.10.20.0/24, 10.10.30.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+    }
+
+    chain vlan_policy {
+        ct state invalid drop
+        ct state established ct direction reply accept
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 tcp dport 1053 counter accept comment "r001"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 udp dport 1053 counter accept comment "r002"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 tcp dport 1053 counter accept comment "r003"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 udp dport 1053 counter accept comment "r003"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 tcp dport 1053 counter drop comment "r004"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 udp dport 1053 counter accept comment "r005"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 tcp dport 1053 counter drop comment "r006"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 tcp dport 2051 counter drop comment "r007"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 tcp dport 2052 counter accept comment "r008"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 tcp dport 2053 counter accept comment "r009"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 tcp dport 2054 counter drop comment "r010"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 udp dport 2051 counter accept comment "r011"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 udp dport 2052 counter accept comment "r012"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 udp dport 2053 counter drop comment "r013"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.10.0/24 udp dport 2054 counter accept comment "r014"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 tcp dport 2051 counter accept comment "r015"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 tcp dport 2052 counter drop comment "r016"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 tcp dport 2053 counter accept comment "r017"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 tcp dport 2054 counter accept comment "r018"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 udp dport 2051 counter drop comment "r019"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 udp dport 2052 counter accept comment "r020"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 udp dport 2053 counter accept comment "r021"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.20.0/24 udp dport 2054 counter drop comment "r022"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 tcp dport 2051 counter accept comment "r023"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 tcp dport 2052 counter accept comment "r024"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 tcp dport 2053 counter drop comment "r025"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 tcp dport 2054 counter accept comment "r026"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 udp dport 2051 counter accept comment "r027"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 udp dport 2052 counter drop comment "r028"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 udp dport 2053 counter accept comment "r029"
+        ip saddr 10.10.40.0/24 ip daddr 10.10.30.0/24 udp dport 2054 counter accept comment "r030"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 tcp dport 2051 counter drop comment "r031"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 tcp dport 2052 counter accept comment "r032"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 tcp dport 2053 counter accept comment "r033"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 tcp dport 2054 counter drop comment "r034"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 udp dport 2051 counter accept comment "r035"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 udp dport 2052 counter accept comment "r036"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 udp dport 2053 counter drop comment "r037"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.20.0/24 udp dport 2054 counter accept comment "r038"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 tcp dport 2051 counter accept comment "r039"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 tcp dport 2052 counter drop comment "r040"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 tcp dport 2053 counter accept comment "r041"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 tcp dport 2054 counter accept comment "r042"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 udp dport 2051 counter drop comment "r043"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 udp dport 2052 counter accept comment "r044"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 udp dport 2053 counter accept comment "r045"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.30.0/24 udp dport 2054 counter drop comment "r046"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2051 counter accept comment "r047"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2052 counter accept comment "r048"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2053 counter drop comment "r049"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2054 counter accept comment "r050"
+        counter drop comment "default-deny"
+    }
+}

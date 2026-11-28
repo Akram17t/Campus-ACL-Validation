@@ -9,12 +9,10 @@ jaringan sesuai dengan kebijakan tersebut.
 
 ## Status
 
-Pembacaan dan validasi kebijakan YAML sudah tersedia di `src/compiler.py`,
-beserta contoh konfigurasi dan topologi dasar. Checker konflik, shadowing, dan
-redundansi tersedia di `src/checker.py`. Layanan uji dan pemeriksaan baseline ada
-di `topology/`, sedangkan deployer ada di `src/deployer.py`. Rendering ACL router
-dan verifier Scapy belum diimplementasikan, sehingga kebijakan belum dapat
-diterapkan end-to-end. Deployer dan baseline belum pernah dijalankan pada lab nyata.
+Validator YAML, compiler nftables, checker, layanan lab, baseline, deployer,
+dan verifier Scapy sudah tersedia. Runner memakai compiler proyek untuk jalur
+otomatis dan ACL acuan untuk pembanding. Lihat
+[laporan eksperimen](docs/experiment-report.md) untuk hasil dan status tiap tahap.
 
 ## Struktur repositori
 
@@ -26,7 +24,7 @@ diterapkan end-to-end. Deployer dan baseline belum pernah dijalankan pada lab ny
 ├── topology/               # Topologi Containerlab dan konfigurasi router
 │   ├── README.md
 │   ├── Dockerfile          # Image Linux dengan tool routing dan nftables
-│   ├── Dockerfile.host     # Image host uji dengan python3 dan openssl
+│   ├── Dockerfile.host     # Image host uji dengan Python, OpenSSL, dan Scapy
 │   ├── campus.clab.yml     # Router, switch VLAN, dan empat host uji
 │   ├── baseline.py         # Pemeriksaan kesiapan lab sebelum ACL dipasang
 │   ├── baseline.yaml       # Daftar host dan probe baseline
@@ -38,8 +36,9 @@ diterapkan end-to-end. Deployer dan baseline belum pernah dijalankan pada lab ny
 │   ├── compiler.py         # Kebijakan -> aturan ACL
 │   ├── checker.py          # Deteksi konflik dan shadowing
 │   ├── deployer.py         # Terapkan aturan ke router
-│   └── verifier.py         # Pengujian paket dengan Scapy
-├── tests/                  # Pengujian compiler dan checker
+│   ├── verifier.py         # Penilaian akses dan laporan Scapy
+│   └── scapy_probe.py      # Worker paket di host sumber
+├── tests/                  # Pengujian tanpa Containerlab
 ├── experiments/            # Skenario dan skrip eksperimen
 ├── results/                # Hasil pengukuran lokal (diabaikan Git)
 └── docs/                   # Diagram dan dokumentasi
@@ -89,6 +88,18 @@ tidak membuktikan konektivitas jaringan.
 
 ## Pemeriksaan konflik dan shadowing
 
+Kompilasi kebijakan dan simpan laporan checker beserta artefak nftables.
+
+```bash
+python -B -m src.compiler
+```
+
+Compiler menghasilkan `results/compiled-acl.json`, `results/checker.json`,
+dan `results/acl.nft` saat siap. Opsi dan format keluaran tersedia di
+[arsitektur](docs/architecture.md#compiler--resultscompiled-acljson).
+
+Untuk analisis checker saja, jalankan perintah berikut.
+
 ```powershell
 python -B -m src.checker
 ```
@@ -98,22 +109,46 @@ menulis `results/checker.json`. Status `blocked` muncul jika ada konflik tindaka
 Shadowing dan redundansi hanya berupa warning. Detail aturan analisis dan opsi
 path ada di [arsitektur](docs/architecture.md#checker--resultscheckerjson).
 
-## Baseline dan deployment
+## Menjalankan eksperimen
 
-Dijalankan pada host Linux dengan lab aktif. Panduan lengkap ada di
-[topologi](topology/README.md) dan [arsitektur](docs/architecture.md).
+Siapkan korpus dan bandingkan checker dengan linter regex tanpa Docker.
+
+```bash
+python -B -m experiments.run prepare
+```
+
+Untuk menguji paket, gunakan host Linux dengan Docker aktif, Containerlab,
+dan akses untuk membuat topologi. Bangun kedua image dari root repo. Runner
+membuat lab sendiri, mengambil baseline, menguji akses, memulihkan router, dan
+membersihkan topologi. Jalankan ketika nama container `clab-campus-acl-*` kosong.
+Rincian jaringan ada di [panduan topologi](topology/README.md).
+Pada macOS, jalankan runner dari lingkungan Linux seperti
+[devcontainer Containerlab](https://containerlab.dev/macos/#devcontainer).
 
 ```bash
 docker build -t campus-acl-router:1.0 -f topology/Dockerfile topology
 docker build -t campus-acl-host:1.0 -f topology/Dockerfile.host topology
-sudo containerlab deploy -t topology/campus.clab.yml
-python3 topology/baseline.py
-python3 -B -m src.deployer
-python3 -B -m src.deployer --restore-baseline
+python -B -m experiments.run smoke --method manual
 ```
 
-Baris `src.deployer` pertama memasang ACL dan memerlukan `results/compiled-acl.json`
-dari compiler. Baris kedua mengembalikan router ke kondisi tanpa ACL.
+Jalur otomatis mengukur compiler dengan GNU time pada `/usr/bin/time`.
+
+```bash
+python -B -m experiments.run smoke
+python -B -m experiments.run benchmark
+```
+
+Untuk renderer alternatif, `--compiler-argv` menerima array JSON argumen.
+Sertakan placeholder `{policy}`, `{inventory}`, `{compiled}`, dan `{acl}`
+serta `{checker}` bila diperlukan. Runner memakai komentar drop dari laporan
+compiler atau nilai `--default-drop-comment` jika diatur.
+
+Benchmark menjalankan kedua metode secara default. Gunakan `--method manual`
+untuk membatasi pengukuran ke ACL acuan, atau `--method auto` untuk alur renderer.
+Satu metode menjadwalkan enam juta paket di luar smoke test. Buka `run.json`
+di bawah `results/experiments/` untuk melihat status per percobaan, lokasi
+bukti, dan rangkuman. Untuk mengoperasikan verifier pada lab yang sudah aktif,
+lihat [panduan verifier](docs/verifier.md).
 
 ## Contoh kebijakan
 
@@ -125,11 +160,3 @@ dari compiler. Baris kedua mengembalikan router ke kondisi tanpa ACL.
 
 Akses antar-VLAN lainnya menggunakan kebijakan default `deny`.
 Semantik aturan dan batas cakupan dijelaskan di [arsitektur](docs/architecture.md).
-
-## Tahapan implementasi
-
-1. Pembacaan dan validasi YAML sudah tersedia; berikutnya lengkapi compiler ACL.
-2. Checker konflik, shadowing, dan redundansi sudah tersedia.
-3. Topologi Containerlab, layanan uji, baseline, dan deployer sudah tersedia.
-4. Buat verifier Scapy dan skenario eksperimen akses yang diizinkan/ditolak.
-5. Simpan hasil pengukuran di `results/` dan dokumentasikan evaluasinya.

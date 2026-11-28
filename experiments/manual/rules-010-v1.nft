@@ -1,0 +1,27 @@
+# Referensi nftables untuk perbandingan manual Topik 21.
+table ip campus_acl {
+    chain forward {
+        type filter hook forward priority 0; policy accept;
+        ip saddr 10.10.10.0/24 ip daddr { 10.10.20.0/24, 10.10.30.0/24, 10.10.40.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+        ip saddr 10.10.20.0/24 ip daddr { 10.10.10.0/24, 10.10.30.0/24, 10.10.40.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+        ip saddr 10.10.30.0/24 ip daddr { 10.10.10.0/24, 10.10.20.0/24, 10.10.40.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+        ip saddr 10.10.40.0/24 ip daddr { 10.10.10.0/24, 10.10.20.0/24, 10.10.30.0/24 } meta l4proto { tcp, udp } jump vlan_policy
+    }
+
+    chain vlan_policy {
+        ct state invalid drop
+        ct state established ct direction reply accept
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 1053 counter accept comment "r001"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 udp dport 1053 counter accept comment "r002"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 1053 counter accept comment "r003"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 udp dport 1053 counter accept comment "r003"
+        ip saddr 10.10.20.0/24 ip daddr 10.10.10.0/24 tcp dport 1053 counter drop comment "r004"
+        ip saddr 10.10.20.0/24 ip daddr 10.10.30.0/24 udp dport 1053 counter accept comment "r005"
+        ip saddr 10.10.20.0/24 ip daddr 10.10.10.0/24 tcp dport 1053 counter drop comment "r006"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2051 counter accept comment "r007"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2052 counter drop comment "r008"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2053 counter accept comment "r009"
+        ip saddr 10.10.10.0/24 ip daddr 10.10.40.0/24 tcp dport 2054 counter accept comment "r010"
+        counter drop comment "default-deny"
+    }
+}
