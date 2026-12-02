@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-02",
+  "timezone": "Asia/Jakarta",
+  "status": "recovered",
+  "source": "Ringkasan keluaran perintah selama sesi pengujian ulang",
+  "router_image": "built",
+  "host_image": "built",
+  "runner_image": "built",
+  "smoke": "pass_auto_and_manual",
+  "benchmark": "stopped_by_user",
+  "checks": [
+    {
+      "command": "docker build -t campus-acl-runner:1.0 -f topology/Dockerfile.runner .",
+      "result": "Dependensi selesai dipasang; build kemudian tidak merespons. Saat pemulihan Docker: failed to receive status: rpc error: code = Unavailable desc = error reading from server: EOF"
+    },
+    {
+      "command": "wsl -d docker-desktop -u root -- ps aux",
+      "result": "The operation timed out because a response was not received from the virtual machine or container. Error code: Wsl/Service/HCS_E_CONNECTION_TIMEOUT"
+    },
+    {
+      "command": "docker desktop restart --timeout 90",
+      "result": "Failed to stop Docker Desktop: processes still running: wsl.exe: context deadline exceeded"
+    },
+    {
+      "command": "Restart-Service WslService -Force",
+      "result": "Cannot open WslService service on computer '.' from the current non-administrator session"
+    }
+  ],
+  "recovery": "wsl --shutdown akhirnya selesai; Docker Desktop berhasil dimulai ulang. Build runner berhasil dan smoke test kedua metode lulus.",
+  "next_step": "Gunakan empat percobaan lengkap (96.000 paket) sebagai hasil pilot. Benchmark dihentikan atas permintaan pengguna; teardown pass."
+}

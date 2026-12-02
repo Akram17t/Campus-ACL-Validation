@@ -1,0 +1,21 @@
+<!doctype html><html lang="id"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACL terbentuk dan checker tervalidasi — Campus ACL</title>
+<style>body{max-width:1120px;margin:48px auto;padding:0 32px;background:#f6f7f8;color:#17212c;font:18px/1.55 system-ui,sans-serif}h1{font-size:32px;line-height:1.2;margin:12px 0}h2{font-size:20px;margin:28px 0 12px}p{color:#465465}pre{background:#fff;border:1px solid #ced6df;border-left:4px solid #16734b;padding:20px;font:15px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.label{color:#16734b;font-weight:700;letter-spacing:1px;font-size:14px}footer{font-size:14px;color:#465465;margin-top:28px}</style>
+<div class="label">CAMPUS ACL VALIDATION / BUKTI EKSEKUSI</div><h1>ACL terbentuk dan checker tervalidasi</h1>
+<p>Snapshot: 2026-12-02T20:57:43+07:00 (WIB)<br>Sumber: campus-acl.nft + summary.json</p><h2>Compiler dan checker</h2><pre>.venv/Scripts/python -B -m src.compiler
+compiler: ready
+checker: pass
+4 match layanan; default deny; trafik balasan memakai conntrack.</pre><h2>Eksperimen offline</h2><pre>.venv/Scripts/python -B -m experiments.run prepare
+prepare: pass
+25 kebijakan x 10 pengulangan = 250 pengukuran
+
+Aturan | Sampel | Checker TP/label | Regex TP/label | FP checker/regex
+     5 |     50 |  50/50    |   0/50    | 0/0
+    10 |     50 | 100/100   |  50/100   | 0/0
+    25 |     50 | 100/100   |  50/100   | 0/0
+    50 |     50 | 100/100   |  50/100   | 0/0
+   100 |     50 | 100/100   |  50/100   | 0/0</pre><h2>Total deteksi shadowing</h2><pre>Checker: 450/450 label (100%)
+Regex:   200/450 label (44,44%)
+Positif palsu: 0 untuk kedua metode pada korpus ini.</pre>
+<footer>Ringkasan ini dibentuk dari log dan JSON eksekusi. Buka berkas sumber untuk memeriksa hasil lengkap.</footer></html>

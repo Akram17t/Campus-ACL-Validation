@@ -26,5 +26,12 @@ python -B -m unittest discover -s tests -v
   `src/deployer.py` dengan router nft palsu, termasuk pembandingan isi match hasil
   readback. Artefak nft pada tes dihasilkan oleh `compile_policy` di `src/compiler.py`.
 
-Belum ada pengujian rendering ACL karena implementasinya belum tersedia. Tes ini tidak menjalankan Containerlab atau membuktikan enforcement
-jaringan; pengujian end-to-end dilanjutkan melalui `experiments/`.
+- `test_acl_renderer.py`: keluaran nftables, urutan match, default deny, dan
+  penolakan artefak untuk input invalid atau kebijakan konflik.
+- `test_verifier.py`: penilaian paket allow/deny/unknown dan kecukupan bukti counter.
+- `test_scenarios.py`: konsistensi skenario dengan kebijakan dan baseline.
+- `test_experiments.py`: korpus benchmark, ACL acuan, metrik, dan pemulihan lab.
+
+Tes ini tidak menjalankan Containerlab atau membuktikan enforcement jaringan;
+pengujian end-to-end dilanjutkan melalui `experiments/`. Bukti eksekusi terbaru
+dan screenshot tersedia di [dokumentasi pengujian](../docs/validation.md).

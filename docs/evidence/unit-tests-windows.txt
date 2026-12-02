@@ -1,0 +1,247 @@
+./.venv/Scripts/python : WARNING: No libpcap provider available ! pcap won't be used
+At line:1 char:1
++ ./.venv/Scripts/python -B -m unittest discover -s tests -v *> results ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (WARNING: No lib...p won't be used:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+test_cli_conflict_replaces_ready_report_and_removes_acl 
+(test_acl_renderer.RendererTests.test_cli_conflict_replaces_ready_report_and_removes_acl) ... ok
+test_cli_refuses_to_overwrite_input (test_acl_renderer.RendererTests.test_cli_refuses_to_overwrite_input) ... ok
+test_default_drop_label_avoids_rule_ids (test_acl_renderer.RendererTests.test_default_drop_label_avoids_rule_ids) ... 
+ok
+test_empty_rules_keep_default_deny (test_acl_renderer.RendererTests.test_empty_rules_keep_default_deny) ... ok
+test_invalid_input_removes_old_acl_and_checker 
+(test_acl_renderer.RendererTests.test_invalid_input_removes_old_acl_and_checker) ... ok
+test_preserves_first_match_order_and_expands_dns_with_counter_comments 
+(test_acl_renderer.RendererTests.test_preserves_first_match_order_and_expands_dns_with_counter_comments) ... ok
+test_redundancy_warning_does_not_block_or_reorder_matches 
+(test_acl_renderer.RendererTests.test_redundancy_warning_does_not_block_or_reorder_matches) ... ok
+test_scope_and_conntrack_precede_policy_and_default_deny_only_in_subchain 
+(test_acl_renderer.RendererTests.test_scope_and_conntrack_precede_policy_and_default_deny_only_in_subchain) ... ok
+test_unsupported_labels_fail_with_policy_location 
+(test_acl_renderer.RendererTests.test_unsupported_labels_fail_with_policy_location) ... ok
+test_all_checks_pass_on_clean_lab (test_baseline.BaselineTests.test_all_checks_pass_on_clean_lab) ... ok
+test_config_matches_inventory_topology_and_service_commands 
+(test_baseline.BaselineTests.test_config_matches_inventory_topology_and_service_commands) ... ok
+test_config_rejects_missing_fields_and_unknown_hosts 
+(test_baseline.BaselineTests.test_config_rejects_missing_fields_and_unknown_hosts) ... ok
+test_every_policy_match_has_a_baseline_probe 
+(test_baseline.BaselineTests.test_every_policy_match_has_a_baseline_probe) ... ok
+test_existing_acl_table_makes_baseline_not_ready 
+(test_baseline.BaselineTests.test_existing_acl_table_makes_baseline_not_ready) ... ok
+test_failed_ping_and_stopped_node_are_reported 
+(test_baseline.BaselineTests.test_failed_ping_and_stopped_node_are_reported) ... ok
+test_failed_service_probe_is_reported_with_its_id 
+(test_baseline.BaselineTests.test_failed_service_probe_is_reported_with_its_id) ... ok
+test_host_nodes_use_host_image_and_mount_lab_tools 
+(test_baseline.BaselineTests.test_host_nodes_use_host_image_and_mount_lab_tools) ... ok
+test_probe_commands_bind_source_ip_and_target_service 
+(test_baseline.BaselineTests.test_probe_commands_bind_source_ip_and_target_service) ... ok
+test_broader_later_rule_conflicts_without_shadowing 
+(test_checker.CheckerTests.test_broader_later_rule_conflicts_without_shadowing) ... ok
+test_cli_rejects_invalid_input_and_removes_stale_report 
+(test_checker.CheckerTests.test_cli_rejects_invalid_input_and_removes_stale_report) ... ok
+test_cli_writes_report_and_exit_code_follows_status 
+(test_checker.CheckerTests.test_cli_writes_report_and_exit_code_follows_status) ... ok
+test_conflict_lists_every_earlier_opposite_rule 
+(test_checker.CheckerTests.test_conflict_lists_every_earlier_opposite_rule) ... ok
+test_different_service_names_with_same_term_are_compared 
+(test_checker.CheckerTests.test_different_service_names_with_same_term_are_compared) ... ok
+test_empty_rules_pass (test_checker.CheckerTests.test_empty_rules_pass) ... ok
+test_example_policy_passes_without_findings (test_checker.CheckerTests.test_example_policy_passes_without_findings) 
+... ok
+test_expansion_keeps_rule_order_and_service_terms 
+(test_checker.CheckerTests.test_expansion_keeps_rule_order_and_service_terms) ... ok
+test_identical_duplicate_is_redundant_and_passes 
+(test_checker.CheckerTests.test_identical_duplicate_is_redundant_and_passes) ... ok
+test_multi_protocol_rule_shadowed_by_union_of_earlier_rules 
+(test_checker.CheckerTests.test_multi_protocol_rule_shadowed_by_union_of_earlier_rules) ... ok
+test_non_overlapping_rules_have_no_findings (test_checker.CheckerTests.test_non_overlapping_rules_have_no_findings) 
+... ok
+test_partial_overlap_is_conflict_but_not_shadowing 
+(test_checker.CheckerTests.test_partial_overlap_is_conflict_but_not_shadowing) ... ok
+test_same_match_with_opposite_action_is_conflict_and_shadowing 
+(test_checker.CheckerTests.test_same_match_with_opposite_action_is_conflict_and_shadowing) ... ok
+test_shadowing_reports_only_effective_winners 
+(test_checker.CheckerTests.test_shadowing_reports_only_effective_winners) ... ok
+test_union_with_mixed_actions_is_shadowing_without_redundancy 
+(test_checker.CheckerTests.test_union_with_mixed_actions_is_shadowing_without_redundancy) ... ok
+test_default_and_rule_actions_are_checked (test_compiler.CompilerInputTests.test_default_and_rule_actions_are_checked) 
+... ok
+test_duplicate_service_terms_are_rejected (test_compiler.CompilerInputTests.test_duplicate_service_terms_are_rejected) 
+... ok
+test_example_files_are_accepted_and_preserve_rule_order 
+(test_compiler.CompilerInputTests.test_example_files_are_accepted_and_preserve_rule_order) ... ok
+test_explicit_deny_and_empty_rules_are_accepted 
+(test_compiler.CompilerInputTests.test_explicit_deny_and_empty_rules_are_accepted) ... ok
+test_gateway_must_be_a_host_in_its_subnet (test_compiler.CompilerInputTests.test_gateway_must_be_a_host_in_its_subnet) 
+... ok
+test_missing_and_unknown_fields_are_rejected_at_each_level 
+(test_compiler.CompilerInputTests.test_missing_and_unknown_fields_are_rejected_at_each_level) ... ok
+test_missing_file_and_invalid_utf8_have_clear_errors 
+(test_compiler.CompilerInputTests.test_missing_file_and_invalid_utf8_have_clear_errors) ... ok
+test_names_and_ids_are_nonempty_strings_without_outer_whitespace 
+(test_compiler.CompilerInputTests.test_names_and_ids_are_nonempty_strings_without_outer_whitespace) ... ok
+test_non_mapping_documents_are_rejected (test_compiler.CompilerInputTests.test_non_mapping_documents_are_rejected) ... 
+ok
+test_overlapping_subnets_are_rejected (test_compiler.CompilerInputTests.test_overlapping_subnets_are_rejected) ... ok
+test_port_boundaries_and_unused_services_are_accepted 
+(test_compiler.CompilerInputTests.test_port_boundaries_and_unused_services_are_accepted) ... ok
+test_ports_are_bounded_integers (test_compiler.CompilerInputTests.test_ports_are_bounded_integers) ... ok
+test_protocols_are_tcp_or_udp (test_compiler.CompilerInputTests.test_protocols_are_tcp_or_udp) ... ok
+test_recursive_alias_is_rejected_without_hanging 
+(test_compiler.CompilerInputTests.test_recursive_alias_is_rejected_without_hanging) ... ok
+test_rule_ids_are_unique (test_compiler.CompilerInputTests.test_rule_ids_are_unique) ... ok
+test_rule_vlan_references_and_types_are_checked 
+(test_compiler.CompilerInputTests.test_rule_vlan_references_and_types_are_checked) ... ok
+test_service_names_are_checked (test_compiler.CompilerInputTests.test_service_names_are_checked) ... ok
+test_service_reference_and_vlan_direction_are_checked 
+(test_compiler.CompilerInputTests.test_service_reference_and_vlan_direction_are_checked) ... ok
+test_services_and_terms_must_be_nonempty (test_compiler.CompilerInputTests.test_services_and_terms_must_be_nonempty) 
+... ok
+test_subnets_must_be_ipv4_networks_in_cidr_notation 
+(test_compiler.CompilerInputTests.test_subnets_must_be_ipv4_networks_in_cidr_notation) ... ok
+test_versions_must_be_integer_one (test_compiler.CompilerInputTests.test_versions_must_be_integer_one) ... ok
+test_vlan_and_rule_lists_have_correct_shapes 
+(test_compiler.CompilerInputTests.test_vlan_and_rule_lists_have_correct_shapes) ... ok
+test_vlan_ids_and_names_are_unique (test_compiler.CompilerInputTests.test_vlan_ids_and_names_are_unique) ... ok
+test_vlan_ids_are_bounded_integers (test_compiler.CompilerInputTests.test_vlan_ids_are_bounded_integers) ... ok
+test_yaml_syntax_duplicate_keys_and_unsafe_tags_are_rejected 
+(test_compiler.CompilerInputTests.test_yaml_syntax_duplicate_keys_and_unsafe_tags_are_rejected) ... ok
+test_apply_failure_is_error_and_keeps_previous_table 
+(test_deployer.DeployerTests.test_apply_failure_is_error_and_keeps_previous_table) ... ok
+test_artifact_touching_other_tables_or_flushing_is_blocked 
+(test_deployer.DeployerTests.test_artifact_touching_other_tables_or_flushing_is_blocked) ... ok
+test_blocked_compiler_or_checker_never_touches_router 
+(test_deployer.DeployerTests.test_blocked_compiler_or_checker_never_touches_router) ... ok
+test_checker_report_for_other_policy_is_rejected 
+(test_deployer.DeployerTests.test_checker_report_for_other_policy_is_rejected) ... ok
+test_clean_router_gets_acl_applied_and_verified 
+(test_deployer.DeployerTests.test_clean_router_gets_acl_applied_and_verified) ... ok
+test_cli_writes_report_and_maps_exit_codes (test_deployer.DeployerTests.test_cli_writes_report_and_maps_exit_codes) 
+... ok
+test_compiled_rules_must_match_policy (test_deployer.DeployerTests.test_compiled_rules_must_match_policy) ... ok
+test_conntrack_flush_is_opt_in_and_failure_is_error 
+(test_deployer.DeployerTests.test_conntrack_flush_is_opt_in_and_failure_is_error) ... ok
+test_existing_table_is_replaced_in_one_transaction 
+(test_deployer.DeployerTests.test_existing_table_is_replaced_in_one_transaction) ... ok
+test_failed_rollback_is_reported_as_error (test_deployer.DeployerTests.test_failed_rollback_is_reported_as_error) ... 
+ok
+test_manual_style_rules_without_subnets_are_verified_on_available_fields 
+(test_deployer.DeployerTests.test_manual_style_rules_without_subnets_are_verified_on_available_fields) ... ok
+test_match_content_difference_is_a_mismatch (test_deployer.DeployerTests.test_match_content_difference_is_a_mismatch) 
+... ok
+test_missing_or_stopped_target_is_blocked (test_deployer.DeployerTests.test_missing_or_stopped_target_is_blocked) ... 
+ok
+test_missing_or_unreadable_inputs_are_blocked 
+(test_deployer.DeployerTests.test_missing_or_unreadable_inputs_are_blocked) ... ok
+test_missing_table_is_detected_from_table_list_not_error_text 
+(test_deployer.DeployerTests.test_missing_table_is_detected_from_table_list_not_error_text) ... ok
+test_nft_check_failure_does_not_apply (test_deployer.DeployerTests.test_nft_check_failure_does_not_apply) ... ok
+test_non_object_report_is_blocked (test_deployer.DeployerTests.test_non_object_report_is_blocked) ... ok
+test_readback_failure_is_not_run_and_rolls_back 
+(test_deployer.DeployerTests.test_readback_failure_is_not_run_and_rolls_back) ... ok
+test_readback_mismatch_on_clean_router_removes_table 
+(test_deployer.DeployerTests.test_readback_mismatch_on_clean_router_removes_table) ... ok
+test_readback_mismatch_restores_previous_table 
+(test_deployer.DeployerTests.test_readback_mismatch_restores_previous_table) ... ok
+test_restore_baseline_failure_is_error (test_deployer.DeployerTests.test_restore_baseline_failure_is_error) ... ok
+test_restore_baseline_is_idempotent_and_checks_target 
+(test_deployer.DeployerTests.test_restore_baseline_is_idempotent_and_checks_target) ... ok
+test_restore_baseline_removes_table (test_deployer.DeployerTests.test_restore_baseline_removes_table) ... ok
+test_rules_not_reachable_from_forward_chain_are_a_mismatch 
+(test_deployer.DeployerTests.test_rules_not_reachable_from_forward_chain_are_a_mismatch) ... ok
+test_runner_sends_stdin_as_bytes_without_crlf 
+(test_deployer.DeployerTests.test_runner_sends_stdin_as_bytes_without_crlf) ... ok
+test_summary_ignores_unrelated_rules_counters_and_handles 
+(test_deployer.DeployerTests.test_summary_ignores_unrelated_rules_counters_and_handles) ... ok
+test_verdict_difference_is_a_mismatch (test_deployer.DeployerTests.test_verdict_difference_is_a_mismatch) ... ok
+test_corpus_is_deterministic_and_covers_full_scale 
+(test_experiments.BenchmarkTests.test_corpus_is_deterministic_and_covers_full_scale) ... ok
+test_manual_acl_covers_all_native_matches_in_order 
+(test_experiments.BenchmarkTests.test_manual_acl_covers_all_native_matches_in_order) ... ok
+test_packet_metrics_keep_inconclusive_packets_in_denominators 
+(test_experiments.BenchmarkTests.test_packet_metrics_keep_inconclusive_packets_in_denominators) ... ok
+test_regex_uses_literal_services_and_misses_union_shadow 
+(test_experiments.BenchmarkTests.test_regex_uses_literal_services_and_misses_union_shadow) ... ok
+test_benchmark_keeps_manual_method_available_without_gnu_time 
+(test_experiments.ExperimentTests.test_benchmark_keeps_manual_method_available_without_gnu_time) ... ok
+test_compiler_adapter_preserves_paths_as_single_arguments 
+(test_experiments.ExperimentTests.test_compiler_adapter_preserves_paths_as_single_arguments) ... ok
+test_compiler_ready_report_must_bind_to_current_trial 
+(test_experiments.ExperimentTests.test_compiler_ready_report_must_bind_to_current_trial) ... ok
+test_existing_lab_never_gets_replaced_or_destroyed 
+(test_experiments.ExperimentTests.test_existing_lab_never_gets_replaced_or_destroyed) ... ok
+test_manual_install_failure_still_restores_baseline 
+(test_experiments.ExperimentTests.test_manual_install_failure_still_restores_baseline) ... ok
+test_missing_gnu_time_blocks_automated_smoke_without_touching_lab 
+(test_experiments.ExperimentTests.test_missing_gnu_time_blocks_automated_smoke_without_touching_lab) ... ok
+test_per_run_topology_isolates_management_and_preserves_data_links 
+(test_experiments.ExperimentTests.test_per_run_topology_isolates_management_and_preserves_data_links) ... ok
+test_prepare_writes_corpus_and_offline_summary_without_docker 
+(test_experiments.ExperimentTests.test_prepare_writes_corpus_and_offline_summary_without_docker) ... ok
+test_smoke_uses_builtin_compiler_by_default 
+(test_experiments.ExperimentTests.test_smoke_uses_builtin_compiler_by_default) ... ok
+test_teardown_runs_after_partial_containerlab_deploy 
+(test_experiments.ExperimentTests.test_teardown_runs_after_partial_containerlab_deploy) ... ok
+test_verifier_prefers_explicit_drop_label_then_compiler_label 
+(test_experiments.ExperimentTests.test_verifier_prefers_explicit_drop_label_then_compiler_label) ... ok
+test_seven_cases_cover_every_baseline_probe_and_match_first_rule 
+(test_scenarios.ScenarioTests.test_seven_cases_cover_every_baseline_probe_and_match_first_rule) ... ok
+test_cli_prints_result_and_exit_code (test_services.LoopbackServiceTests.test_cli_prints_result_and_exit_code) ... ok
+test_dns_udp_and_tcp_probes_succeed (test_services.LoopbackServiceTests.test_dns_udp_and_tcp_probes_succeed) ... ok
+test_https_probe_succeeds_and_survives_idle_client 
+(test_services.LoopbackServiceTests.test_https_probe_succeeds_and_survives_idle_client) ... ok
+test_mqtt_probe_succeeds (test_services.LoopbackServiceTests.test_mqtt_probe_succeeds) ... ok
+test_probe_to_closed_port_reports_failure 
+(test_services.LoopbackServiceTests.test_probe_to_closed_port_reports_failure) ... ok
+test_udp_echo_probe_succeeds (test_services.LoopbackServiceTests.test_udp_echo_probe_succeeds) ... ok
+test_udp_probe_without_reply_times_out_as_failure 
+(test_services.LoopbackServiceTests.test_udp_probe_without_reply_times_out_as_failure) ... ok
+test_wrong_service_reply_is_not_accepted (test_services.LoopbackServiceTests.test_wrong_service_reply_is_not_accepted) 
+... ok
+test_dns_non_a_question_gets_empty_answer_that_is_not_ok 
+(test_services.ProtocolTests.test_dns_non_a_question_gets_empty_answer_that_is_not_ok) ... ok
+test_dns_response_answers_a_query_with_configured_address 
+(test_services.ProtocolTests.test_dns_response_answers_a_query_with_configured_address) ... ok
+test_dns_response_ok_checks_id_and_flags (test_services.ProtocolTests.test_dns_response_ok_checks_id_and_flags) ... ok
+test_dns_response_rejects_malformed_or_non_query_packets 
+(test_services.ProtocolTests.test_dns_response_rejects_malformed_or_non_query_packets) ... ok
+test_mqtt_connect_packet_has_valid_remaining_length 
+(test_services.ProtocolTests.test_mqtt_connect_packet_has_valid_remaining_length) ... ok
+test_each_vlan_has_an_access_trunk_gateway_and_host_route 
+(test_topology.TopologyTests.test_each_vlan_has_an_access_trunk_gateway_and_host_route) ... ok
+test_links_use_data_interfaces_and_existing_nodes 
+(test_topology.TopologyTests.test_links_use_data_interfaces_and_existing_nodes) ... ok
+test_only_router_forwards_and_startup_does_not_apply_acl 
+(test_topology.TopologyTests.test_only_router_forwards_and_startup_does_not_apply_acl) ... ok
+test_correlated_icmp_error_is_observed_but_not_a_valid_response 
+(test_verifier.PacketTests.test_correlated_icmp_error_is_observed_but_not_a_valid_response) ... ok
+test_dns_and_echo_validate_payload_including_dns_on_nonstandard_port 
+(test_verifier.PacketTests.test_dns_and_echo_validate_payload_including_dns_on_nonstandard_port) ... ok
+test_tcp_syn_ack_requires_matching_tuple_and_ack 
+(test_verifier.PacketTests.test_tcp_syn_ack_requires_matching_tuple_and_ack) ... ok
+test_bad_input_overwrites_stale_output_with_error 
+(test_verifier.VerifierTests.test_bad_input_overwrites_stale_output_with_error) ... ok
+test_batch_counts_mixed_outcomes_and_report_prioritizes_discrepancy 
+(test_verifier.VerifierTests.test_batch_counts_mixed_outcomes_and_report_prioritizes_discrepancy) ... ok
+test_explicit_deny_is_first_match_and_counter_label_must_match 
+(test_verifier.VerifierTests.test_explicit_deny_is_first_match_and_counter_label_must_match) ... ok
+test_invalid_response_and_worker_failure_never_prove_deny 
+(test_verifier.VerifierTests.test_invalid_response_and_worker_failure_never_prove_deny) ... ok
+test_inventory_hosts_must_match_lab_gateways 
+(test_verifier.VerifierTests.test_inventory_hosts_must_match_lab_gateways) ... ok
+test_missing_or_failed_baseline_short_circuits_lab 
+(test_verifier.VerifierTests.test_missing_or_failed_baseline_short_circuits_lab) ... ok
+test_timeout_unrelated_counter_and_simultaneous_counters_stay_unknown 
+(test_verifier.VerifierTests.test_timeout_unrelated_counter_and_simultaneous_counters_stay_unknown) ... ok
+test_valid_response_and_drop_are_both_passes 
+(test_verifier.VerifierTests.test_valid_response_and_drop_are_both_passes) ... ok
+
+----------------------------------------------------------------------
+Ran 128 tests in 20.580s
+
+OK
+ok MQTT CONNACK diterima
+gagal TimeoutError: timed out

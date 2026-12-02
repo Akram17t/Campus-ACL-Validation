@@ -14,6 +14,16 @@ dan verifier Scapy sudah tersedia. Runner memakai compiler proyek untuk jalur
 otomatis dan ACL acuan untuk pembanding. Lihat
 [laporan eksperimen](docs/experiment-report.md) untuk hasil dan status tiap tahap.
 
+Pengujian ulang 2 Desember 2026: **128 tes lokal lulus**, compiler `ready`,
+dan eksperimen offline selesai (checker mendeteksi 450/450 label shadowing).
+Smoke test jaringan kedua metode masing-masing lulus 7/7. Empat percobaan pilot
+lulus dengan total 96.000 paket. Benchmark penuh dihentikan atas permintaan
+pengguna; lab sudah dibersihkan.
+Lihat [bukti pengujian dan screenshot](docs/validation.md) untuk log, artefak ACL,
+hasil pengukuran, serta panduan menjalankan lab dari PowerShell Windows.
+
+![Hasil tes lokal](docs/evidence/01-unit-tests.png)
+
 ## Struktur repositori
 
 ```text
@@ -60,6 +70,7 @@ Linux; lihat [rencana topologi](topology/README.md). Backend yang dipilih adalah
 router Linux Debian 13 + nftables dengan image lokal `campus-acl-router:1.0` dan
 deployment melalui Docker exec. Definisi image dan topologi dasar sudah tersedia;
 ikuti panduan build, startup, uji routing, dan teardown di `topology/README.md`.
+Pada Windows + Docker Desktop, gunakan [runner Linux dari PowerShell](docs/validation.md#menjalankan-lab-dari-windows).
 
 ## Validasi input dan pengujian
 

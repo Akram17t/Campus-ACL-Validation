@@ -1,0 +1,40 @@
+<!doctype html><html lang="id"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengujian jaringan di Containerlab — Campus ACL</title>
+<style>body{max-width:1120px;margin:48px auto;padding:0 32px;background:#f6f7f8;color:#17212c;font:18px/1.55 system-ui,sans-serif}h1{font-size:32px;line-height:1.2;margin:12px 0}h2{font-size:20px;margin:28px 0 12px}p{color:#465465}pre{background:#fff;border:1px solid #ced6df;border-left:4px solid #16734b;padding:20px;font:15px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.label{color:#16734b;font-weight:700;letter-spacing:1px;font-size:14px}footer{font-size:14px;color:#465465;margin-top:28px}</style>
+<div class="label">CAMPUS ACL VALIDATION / BUKTI EKSEKUSI</div><h1>Pengujian jaringan di Containerlab</h1>
+<p>Snapshot: 2026-12-02T21:06:16+07:00 (WIB)<br>Sumber: results/experiments/20261202T135322Z-r1tv5vze/run.json</p><h2>Smoke test auto: pass</h2><pre>Baseline: {&#x27;status&#x27;: &#x27;ready&#x27;, &#x27;summary&#x27;: {&#x27;pass&#x27;: 30, &#x27;fail&#x27;: 0}}
+Deployment: {&#x27;status&#x27;: &#x27;applied&#x27;, &#x27;verification&#x27;: &#x27;matched&#x27;}
+Pemulihan: {&#x27;status&#x27;: &#x27;restored&#x27;, &#x27;verification&#x27;: &#x27;matched&#x27;}
+
+Kasus | Ekspektasi | Aktual | Status | Paket terkirim
+staff-servers-https-tcp-443 | allow | allow | pass | 1
+guest-servers-dns-udp-53 | allow | allow | pass | 1
+guest-servers-dns-tcp-53 | allow | allow | pass | 1
+iot-servers-mqtt-tcp-1883 | allow | allow | pass | 1
+guest-servers-https-tcp-443 | deny | deny | pass | 1
+servers-staff-https-tcp-443 | deny | deny | pass | 1
+staff-servers-udp-echo-udp-443 | deny | deny | pass | 1</pre><h2>Smoke test manual: pass</h2><pre>Baseline: {&#x27;status&#x27;: &#x27;ready&#x27;, &#x27;summary&#x27;: {&#x27;pass&#x27;: 30, &#x27;fail&#x27;: 0}}
+Deployment: {&#x27;status&#x27;: &#x27;applied&#x27;, &#x27;verification&#x27;: &#x27;matched&#x27;}
+Pemulihan: {&#x27;status&#x27;: &#x27;restored&#x27;, &#x27;verification&#x27;: &#x27;matched&#x27;}
+
+Kasus | Ekspektasi | Aktual | Status | Paket terkirim
+staff-servers-https-tcp-443 | allow | allow | pass | 1
+guest-servers-dns-udp-53 | allow | allow | pass | 1
+guest-servers-dns-tcp-53 | allow | allow | pass | 1
+iot-servers-mqtt-tcp-1883 | allow | allow | pass | 1
+guest-servers-https-tcp-443 | deny | deny | pass | 1
+servers-staff-https-tcp-443 | deny | deny | pass | 1
+staff-servers-udp-echo-udp-443 | deny | deny | pass | 1</pre><h2>Hasil pilot yang sudah selesai</h2><pre>Metode | Pengulangan | Status | Paket terkirim
+auto | 1 | pass | 24,000
+manual | 1 | pass | 24,000
+auto | 2 | pass | 24,000
+manual | 2 | pass | 24,000
+
+Total paket: 96,000
+False accept / false reject / unknown: 0 / 0 / 0</pre><h2>Benchmark dihentikan</h2><pre>Dihentikan atas permintaan pengguna.
+4 percobaan lengkap; percobaan ke-5 terputus dan dikeluarkan dari metrik hasil lengkap.
+Status laporan mentah: error (Eksperimen dihentikan sebelum selesai.)
+Pemulihan baseline berhasil; teardown: pass.
+Container lab sudah dibersihkan. Hasil pilot berlaku untuk kebijakan lima aturan.</pre>
+<footer>Ringkasan ini dibentuk dari log dan JSON eksekusi. Buka berkas sumber untuk memeriksa hasil lengkap.</footer></html>

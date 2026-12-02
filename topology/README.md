@@ -229,15 +229,16 @@ link data dan konfigurasi runtime perlu dibuat ulang oleh Containerlab.
 - Tiga pengujian statis memeriksa konsistensi VLAN, link access/trunk, gateway,
   IP host, default route, forwarding, dan ketiadaan pemasangan ACL saat startup.
 - YAML lolos [schema resmi Containerlab v0.82.0](https://github.com/srl-labs/containerlab/blob/v0.82.0/schemas/clab.schema.json).
-- Build image, startup, dan ping belum dijalankan: pada lingkungan pengembangan
-  Windows ini Docker daemon tidak aktif dan Containerlab belum tersedia di Ubuntu
-  WSL. Belum ada klaim keberhasilan konektivitas runtime.
-- Layanan uji dan probe diuji lewat loopback (`tests/test_services.py`), termasuk
-  HTTPS dengan sertifikat nyata, tetapi belum dijalankan antar-container.
+- Smoke test jaringan pada 28 November 2026 tercatat lulus di
+  [laporan eksperimen](../docs/experiment-report.md). Catatan tersebut berasal
+  dari Docker Desktop Linux ARM64.
+- Pengujian ulang Windows pada 2 Desember 2026, screenshot hasil, dan runner
+  PowerShell tersedia di [bukti pengujian](../docs/validation.md).
+- Layanan uji dan probe juga diuji lewat loopback (`tests/test_services.py`),
+  termasuk HTTPS dengan sertifikat nyata.
 - Logika `baseline.py` diuji dengan runner palsu (`tests/test_baseline.py`) dan
-  konfigurasinya dicocokkan dengan inventaris serta topologi. Belum pernah dijalankan
-  pada lab. Pemeriksaan yang masih perlu dilakukan di host Linux: build `Dockerfile.host`,
-  `deploy`, lalu `baseline.py` harus menghasilkan `ready`.
+  konfigurasinya dicocokkan dengan inventaris serta topologi. Pada setiap run lab
+  baru, `baseline.py` harus menghasilkan `ready` sebelum ACL diterapkan.
 
 Jalankan pemeriksaan statis dari root repo setelah menginstal `requirements.txt`:
 
