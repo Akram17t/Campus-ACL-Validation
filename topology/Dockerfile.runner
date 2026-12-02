@@ -1,0 +1,10 @@
+FROM ghcr.io/srl-labs/clab:0.82.0
+
+COPY requirements.txt /tmp/requirements.txt
+RUN apk add --no-cache python3 py3-pip openssl time \
+    && python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+ENV PATH="/opt/venv/bin:${PATH}"
+
+ENTRYPOINT ["python3", "-B", "-m", "experiments.run"]

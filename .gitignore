@@ -9,6 +9,8 @@ dist/
 .pytest_cache/
 .coverage
 htmlcov/
+.playwright-cli/
+output/playwright/
 
 # Konfigurasi lokal dan editor
 .env
