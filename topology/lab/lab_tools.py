@@ -1,6 +1,7 @@
 # Layanan uji dan probe klien lab: HTTPS, DNS lewat UDP dan TCP, MQTT, serta echo UDP.
 
 import argparse
+import os
 import socket
 import socketserver
 import ssl
@@ -172,7 +173,8 @@ def _start(server):
 
 def make_certificate(directory):
     cert, key = Path(directory) / "lab.crt", Path(directory) / "lab.key"
-    command = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "7", "-subj", "/CN=campus-lab"]
+    # Sertifikat lab memakai -subj; jangan bergantung pada openssl.cnf mesin host.
+    command = ["openssl", "req", "-config", os.devnull, "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "7", "-subj", "/CN=campus-lab"]
     subprocess.run(command, check=True, capture_output=True)
     return cert, key
 

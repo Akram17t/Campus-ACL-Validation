@@ -1,12 +1,14 @@
 # Uji layanan uji lab dan probe klien lewat loopback, tanpa Containerlab.
 
 import importlib.util
+import os
 import shutil
 import socket
 import struct
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("lab_tools", ROOT / "topology/lab/lab_tools.py")
@@ -69,7 +71,7 @@ class LoopbackServiceTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("openssl"), "openssl tidak tersedia")
     def test_https_probe_succeeds_and_survives_idle_client(self):
-        with TemporaryDirectory() as directory:
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"OPENSSL_CONF": str(ROOT / "missing-openssl.cnf")}):
             cert, key = lab.make_certificate(directory)
             (port,) = self.serve(lab.start_https(LOCAL, 0, str(cert), str(key)))
             with socket.create_connection((LOCAL, port)):
