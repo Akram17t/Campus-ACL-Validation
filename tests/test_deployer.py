@@ -64,7 +64,7 @@ class FakeRouter:
     @staticmethod
     def json_for(text):
         items = [{"metainfo": {"version": "1.0"}}, {"table": {"family": "ip", "name": "campus_acl"}}]
-        pattern = r'(?:ip saddr (\S+) ip daddr (\S+) (tcp|udp) dport (\d+) )?counter (accept|drop) comment "([^"]+)"$'
+        pattern = r'(?:ip saddr (\S+) ip daddr (\S+) (tcp|udp) dport (\d+) )?counter (accept|drop)(?: comment "([^"]+)")?$'
         chain = None
         for index, line in enumerate(text.splitlines()):
             line = line.strip()
@@ -76,6 +76,9 @@ class FakeRouter:
                 items.append({"chain": {"name": chain}})
             elif line.startswith("type filter hook forward"):
                 items[-1]["chain"]["hook"] = "forward"
+            elif line.startswith("ct state"):
+                verdict = line.split()[-1]
+                items.append({"rule": {"chain": chain, "handle": index + 5, "expr": [{"match": {"op": "in", "left": {"ct": {"key": "state"}}, "right": line.split()[2]}}, {verdict: None}]}})
             elif jump:
                 items.append({"rule": {"chain": chain, "expr": [{"jump": {"target": jump[1]}}]}})
             elif found:
@@ -87,7 +90,10 @@ class FakeRouter:
                         exprs.append({"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": field}}, "right": {"prefix": {"addr": addr, "len": int(length)}}}})
                     exprs.append({"match": {"op": "==", "left": {"payload": {"protocol": protocol, "field": "dport"}}, "right": int(port)}})
                 exprs += [{"counter": {"packets": index, "bytes": 0}}, {verdict: None}]
-                items.append({"rule": {"chain": chain, "handle": index + 5, "comment": comment, "expr": exprs}})
+                rule = {"chain": chain, "handle": index + 5, "expr": exprs}
+                if comment:
+                    rule["comment"] = comment
+                items.append({"rule": rule})
         return {"nftables": items}
 
 
@@ -253,19 +259,43 @@ class DeployerTests(unittest.TestCase):
         self.assertEqual((report["status"], report["rollback_status"]), ("error", "failed"))
 
     def test_summary_ignores_unrelated_rules_counters_and_handles(self):
-        rules, has_forward, reachable = deployer.summarize_rules(FakeRouter.json_for(ARTIFACT), {"staff-https", "iot-mqtt"})
+        rules, has_forward, reachable, unknown = deployer.summarize_rules(FakeRouter.json_for(ARTIFACT), {"staff-https", "iot-mqtt"})
         self.assertEqual([(r["rule_id"], r["verdict"], r["source_subnet"], r["destination_subnet"], r["protocol"], r["destination_port"]) for r in rules], [
             ("staff-https", "accept", "10.10.10.0/24", "10.10.40.0/24", "tcp", 443),
             ("iot-mqtt", "accept", "10.10.30.0/24", "10.10.40.0/24", "tcp", 1883),
         ])
         self.assertTrue(has_forward and reachable)
+        self.assertEqual(unknown, ["guest-dns", "guest-dns"])
+
+    def test_conntrack_and_default_drop_rules_are_not_unknown(self):
+        ids = {rule["rule_id"] for rule in _report["rules"]}
+        _, _, _, unknown = deployer.summarize_rules(FakeRouter.json_for(ARTIFACT), ids)
+        self.assertEqual(unknown, [])
+
+    def test_extra_rule_outside_policy_is_a_mismatch_and_rolls_back(self):
+        leak = '        ip saddr 10.10.20.0/24 ip daddr 10.10.40.0/24 tcp dport 443 counter accept{}\n        counter drop'
+        for comment in (' comment "bocor"', ""):
+            with self.subTest(comment=comment):
+                text = ARTIFACT.replace("        counter drop", leak.format(comment), 1)
+                router = FakeRouter(table=OLD_TABLE, readback=FakeRouter.json_for(text))
+                report = self.deploy(router)
+                self.assertEqual((report["verification"], report["rollback_status"]), ("mismatch", "restored"))
+                self.assertIn("di luar kebijakan", report["errors"][0]["message"])
+                self.assertEqual(router.table, OLD_TABLE)
+
+    def test_suffixed_default_drop_label_from_compiler_is_accepted(self):
+        self.compiled["default_drop_comment"] = "default-deny-2"
+        text = ARTIFACT.replace('comment "default-deny"', 'comment "default-deny-2"')
+        self.acl.write_text(text, encoding="utf-8")
+        report = self.deploy(FakeRouter(readback=FakeRouter.json_for(text)))
+        self.assertEqual((report["status"], report["verification"]), ("applied", "matched"))
 
     def test_rules_not_reachable_from_forward_chain_are_a_mismatch(self):
         router = FakeRouter(readback=FakeRouter.json_for(ARTIFACT.replace("jump inter_vlan", "accept")))
         self.assertEqual(self.deploy(router)["verification"], "mismatch")
 
     def test_manual_style_rules_without_subnets_are_verified_on_available_fields(self):
-        rules = [{"rule_id": "staff-https", "action": "allow", "protocol": "tcp", "destination_port": 443}]
+        rules = [{key: rule[key] for key in ("rule_id", "action", "protocol", "destination_port")} for rule in _report["rules"]]
         router = FakeRouter(table=ARTIFACT)
         self.assertEqual(deployer.verify_installed(router, TARGET, {"rules": rules}), ("matched", ""))
         rules[0]["destination_port"] = 444
