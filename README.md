@@ -7,20 +7,36 @@ Sistem yang dituju menerima kebijakan akses, menerjemahkannya menjadi ACL,
 mendeteksi aturan yang bertentangan atau tertutupi, lalu menguji apakah perilaku
 jaringan sesuai dengan kebijakan tersebut.
 
+## Anggota kelompok
+
+| Nama | NIM | Bagian |
+| --- | --- | --- |
+| Juan Oloando Simanungkalit | 13524032 | Checker konflik, shadowing, dan redundansi; layanan uji dan pemeriksaan baseline; deployer ACL ke router dengan readback dan pemulihan |
+| Nashiruddin Akram | 13524090 | Spesifikasi alur dan format kebijakan; topologi Containerlab; validator YAML; compiler ACL nftables |
+| Arghawisesa Dwinanda Arham | 13524100 | Skenario pengujian; verifier paket dengan Scapy; runner eksperimen dan laporan hasil |
+
 ## Status
 
 Validator YAML, compiler nftables, checker, layanan lab, baseline, deployer,
 dan verifier Scapy sudah tersedia. Runner memakai compiler proyek untuk jalur
-otomatis dan ACL acuan untuk pembanding. Lihat
-[laporan eksperimen](docs/experiment-report.md) untuk hasil dan status tiap tahap.
+otomatis dan ACL acuan untuk pembanding.
 
-Pengujian ulang 2 Desember 2026: **128 tes lokal lulus**, compiler `ready`,
-dan eksperimen offline selesai (checker mendeteksi 450/450 label shadowing).
-Smoke test jaringan kedua metode masing-masing lulus 7/7. Empat percobaan pilot
-lulus dengan total 96.000 paket. Benchmark penuh dihentikan atas permintaan
-pengguna; lab sudah dibersihkan.
-Lihat [bukti pengujian dan screenshot](docs/validation.md) untuk log, artefak ACL,
-hasil pengukuran, serta panduan menjalankan lab dari PowerShell Windows.
+Hasil pengujian terakhir:
+
+- **131 tes lokal lulus**, compiler berstatus `ready`, dan checker berstatus `pass`.
+- Eksperimen offline pada 25 kebijakan: checker mendeteksi 450/450 label shadowing,
+  linter regex 200/450, dan keduanya tanpa positif palsu.
+- Smoke test jaringan pada Containerlab lulus untuk compiler proyek maupun ACL
+  acuan: baseline 30/30, readback deployer cocok, verifier 7/7, dan pemulihan
+  baseline berhasil.
+- Audit runtime deployer lulus 34/34 pemeriksaan, termasuk rollback, penolakan
+  artefak yang memuat aturan di luar kebijakan, dan pemulihan baseline.
+- Benchmark lintas ukuran kebijakan baru berjalan sebagai pilot pada kebijakan lima
+  aturan: 96.000 paket tanpa false accept, false reject, maupun hasil tidak pasti.
+
+Lihat [laporan eksperimen](docs/experiment-report.md) dan
+[bukti pengujian](docs/validation.md) untuk log, artefak ACL, hasil pengukuran,
+serta panduan menjalankan lab dari PowerShell Windows.
 
 ![Hasil tes lokal](docs/evidence/01-unit-tests.png)
 

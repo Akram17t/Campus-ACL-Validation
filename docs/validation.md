@@ -111,6 +111,55 @@ Saat persiapan, WSL sempat tidak merespons dan restart Docker timeout. Setelah
 berhasil, dan smoke test lulus. [Catatan gangguan dan pemulihan](evidence/runtime-check.json)
 disimpan agar kendala lingkungan dapat ditelusuri.
 
+## Pengujian ulang dan audit runtime 8 Desember 2026
+
+Pengujian dijalankan pada Docker Desktop Linux x86_64 di Windows dengan
+Containerlab 0.82.0 dan nftables 1.1.3. Ketiga image dibangun ulang dari repo.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Tes unit | 131 tes lulus |
+| Eksperimen offline | 25 kebijakan, 250 pengukuran, checker 450/450, regex 200/450, positif palsu 0 |
+| Smoke test otomatis | Baseline 30/30, deployment `applied` dan readback `matched`, verifier 7/7, pemulihan dan teardown berhasil |
+| Smoke test ACL acuan | Baseline 30/30, deployment `applied` dan readback `matched`, verifier 7/7, pemulihan dan teardown berhasil |
+| Audit runtime deployer | 34/34 pemeriksaan lulus |
+
+Audit runtime dijalankan dari Windows terhadap lab yang tetap aktif. Pemeriksaan
+mencakup:
+
+- Matriks 12 akses setelah ACL: empat akses yang diizinkan menerima respons layanan
+  yang benar, dan delapan akses lain ditolak dengan kenaikan counter `default-deny`.
+  Delapan akses itu termasuk inisiasi balik Servers ke Staff, IoT ke HTTPS, dan
+  Staff ke DNS/MQTT.
+- Ping ICMP antar-VLAN tetap berhasil setelah ACL terpasang karena cakupan ACL
+  hanya TCP/UDP.
+- Pemasangan ulang di atas table yang sudah ada berstatus `applied`.
+- Artefak dengan port yang diubah setelah kompilasi menghasilkan `mismatch`, lalu
+  table sebelumnya dipulihkan dan layanan tetap dapat diakses.
+- Artefak dengan aturan `accept` tambahan di luar kebijakan, berkomentar maupun
+  tidak, menghasilkan `mismatch` dan dipulihkan.
+- Kebijakan konflik membuat compiler berstatus `blocked`, dan deployer menolak
+  tanpa mengubah router.
+- Deny eksplisit memblokir akses dan menaikkan counter aturan tersebut, bukan
+  counter `default-deny`.
+- `--restore-baseline` menghapus table, bersifat idempoten, dan baseline kembali
+  `ready` 30/30.
+- Target router yang tidak ada berstatus `blocked` dengan kode `target_unreachable`.
+
+Audit menemukan bahwa readback sebelumnya hanya memeriksa aturan dengan komentar ID
+kebijakan, sehingga artefak dengan aturan `accept` tambahan tetap dilaporkan
+`applied`. Readback kini menolak aturan `accept`/`drop` di luar kebijakan selain
+aturan conntrack dan drop penutup. Setelah perbaikan, 26/26 ACL acuan pada
+`experiments/manual/` tetap `matched`.
+
+Uji negatif verifier juga dijalankan. Pada router tanpa table ACL, ketujuh kasus
+berstatus `error` karena bukti counter tidak tersedia, bukan `pass`. Pada ACL yang
+sengaja membuka Guest ke Servers HTTPS, kasus tersebut berstatus `fail` dan status
+laporan `fail`.
+
+Hasil mentah tersimpan lokal di `results/experiments/20261208T154344Z-auk4eepu/`
+dan `results/audit/`.
+
 ## Menjalankan lab dari Windows
 
 Docker Desktop harus memakai Linux containers. Runner Linux membawa Containerlab
