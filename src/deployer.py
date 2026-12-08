@@ -14,6 +14,7 @@ from src.compiler import ValidationError, load_inputs
 TABLE = "ip campus_acl"
 RULE_FIELDS = ("rule_id", "position", "source_vlan", "destination_vlan", "protocol", "destination_port", "action")
 DEFAULT_TARGET = "clab-campus-acl-router"
+DEFAULT_DROP_COMMENT = "default-deny"
 
 
 class DeployError(Exception):
@@ -112,7 +113,7 @@ def check_preconditions(compiled_path, checker_path, target, runner):
             "protocol": m["protocol"], "destination_port": m["destination_port"],
         }
         for m in matches
-    ]}
+    ], "default_drop_comment": compiled.get("default_drop_comment") or DEFAULT_DROP_COMMENT}
     return compiled, artifact, wanted
 
 
@@ -156,9 +157,13 @@ def _rule_fields(exprs):
     return found.get(("ip", "saddr")), found.get(("ip", "daddr")), protocol, found.get((protocol, "dport"))
 
 
-def summarize_rules(table_json, rule_ids):
-    # Kembalikan aturan milik kebijakan (berurutan), ada tidaknya chain forward, dan keterjangkauannya.
-    rules, base_chains, jumps, rule_chains = [], set(), {}, set()
+def _uses_conntrack(exprs):
+    return any("ct" in (expr.get("match") or {}).get("left", {}) for expr in exprs)
+
+
+def summarize_rules(table_json, rule_ids, default_drop_comment=DEFAULT_DROP_COMMENT):
+    # Kembalikan aturan milik kebijakan, ada tidaknya chain forward, keterjangkauan, dan aturan tak dikenal.
+    rules, base_chains, jumps, rule_chains, unknown = [], set(), {}, set(), []
     for item in table_json.get("nftables", []):
         if item.get("chain", {}).get("hook") == "forward":
             base_chains.add(item["chain"]["name"])
@@ -170,9 +175,12 @@ def summarize_rules(table_json, rule_ids):
             target = (expr.get("jump") or expr.get("goto") or {}).get("target")
             if target:
                 jumps.setdefault(rule.get("chain"), set()).add(target)
-        if rule.get("comment") not in rule_ids:
-            continue
         verdict = "accept" if any("accept" in expr for expr in exprs) else "drop" if any("drop" in expr for expr in exprs) else None
+        if rule.get("comment") not in rule_ids:
+            # Accept/drop di luar kebijakan hanya sah untuk drop penutup dan aturan conntrack.
+            if verdict and rule.get("comment") != default_drop_comment and not _uses_conntrack(exprs):
+                unknown.append(rule.get("comment") or f"{rule.get('chain')}#{rule.get('handle')}")
+            continue
         saddr, daddr, protocol, port = _rule_fields(exprs)
         rule_chains.add(rule.get("chain"))
         rules.append({
@@ -180,7 +188,7 @@ def summarize_rules(table_json, rule_ids):
             "destination_subnet": daddr, "protocol": protocol, "destination_port": port,
         })
     reachable = all(chain in base_chains or any(chain in jumps.get(base, ()) for base in base_chains) for chain in rule_chains)
-    return rules, bool(base_chains), reachable
+    return rules, bool(base_chains), reachable, unknown
 
 
 def _same_rule(expected, actual):
@@ -200,11 +208,14 @@ def verify_installed(runner, target, compiled):
     except ValueError:
         return "not_run", "Keluaran nft -j bukan JSON."
     expected = compiled["rules"]
-    actual, has_forward, reachable = summarize_rules(installed, {rule["rule_id"] for rule in expected})
+    default_drop_comment = compiled.get("default_drop_comment") or DEFAULT_DROP_COMMENT
+    actual, has_forward, reachable, unknown = summarize_rules(installed, {rule["rule_id"] for rule in expected}, default_drop_comment)
     if not has_forward:
         return "mismatch", "Table terpasang tidak memiliki chain dengan hook forward."
     if not reachable:
         return "mismatch", "Aturan kebijakan tidak terjangkau dari chain forward."
+    if unknown:
+        return "mismatch", f"Table terpasang memuat aturan di luar kebijakan: {', '.join(map(str, unknown))}."
     if len(actual) != len(expected) or not all(_same_rule(want, got) for want, got in zip(expected, actual)):
         return "mismatch", f"Aturan terpasang {actual} berbeda dari yang diharapkan {expected}."
     return "matched", ""

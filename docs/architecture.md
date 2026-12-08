@@ -342,8 +342,11 @@ Urutan pemasangan:
    atau di target `jump`/`goto`-nya), dan urutannya sama dengan hasil penguraian
    kebijakan. Setiap aturan dibandingkan pada komentar ID, verdict (`allow` menjadi
    `accept`, `deny` menjadi `drop`), subnet sumber dan tujuan (dari inventaris),
-   protokol, serta port tujuan. Counter dan handle diabaikan. Aturan pembuka conntrack
-   dan drop penutup tidak dibandingkan isinya.
+   protokol, serta port tujuan. Counter dan handle diabaikan. Aturan `accept` atau
+   `drop` lain hanya diterima jika berupa aturan conntrack atau drop penutup dengan
+   komentar `default_drop_comment` dari laporan compiler (bawaan `default-deny`).
+   Aturan tambahan di luar kebijakan, berkomentar maupun tidak, menghasilkan
+   `mismatch` sehingga artefak yang longgar tidak dilaporkan `applied`.
 5. Jika readback `mismatch` atau `not_run`, table sebelumnya dipulihkan otomatis
    dan hasilnya dicatat di `rollback_status`. Kegagalan pemulihan menambah error
    `rollback_failed`.
@@ -353,8 +356,8 @@ ACL), memastikan table sudah tidak ada, dan melaporkan status `restored`. Status
 `restored` hanya muncul dari mode ini dan merupakan tambahan dari kontrak di atas.
 Keberadaan table dibaca dari `nft list tables`, bukan dari teks pesan error, sehingga
 tidak bergantung pada locale. Masukan nft dikirim sebagai bytes agar newline tidak
-berubah menjadi CRLF. Deployer belum diuji pada router lab nyata. Tes memakai router
-palsu dengan artefak dari compiler yang sebenarnya.
+berubah menjadi CRLF. Tes unit memakai router palsu dengan artefak dari compiler yang
+sebenarnya. Pengujian pada lab Containerlab tercatat di [bukti pengujian](validation.md).
 
 ### Verifier — `results/verification.json`
 
